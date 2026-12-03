@@ -1,0 +1,100 @@
+name: Gerar meu app
+
+# Rode em: Actions > "Gerar meu app" > Run workflow
+on:
+  workflow_dispatch:
+  push:
+    branches: [dev, main]
+    paths:
+      - "meuapp/**"
+      - ".github/workflows/gerar-meu-app.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: gerar-meu-app
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Compilar APK assinado
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+
+    steps:
+      - name: Baixar o código
+        uses: actions/checkout@v4
+
+      - name: Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Aplicar marca e ligação com o painel
+        run: |
+          python3 -m pip install --quiet pillow
+          python3 meuapp/aplicar.py
+
+      - name: Chave de assinatura
+        env:
+          MEUAPP_KEYSTORE_BASE64: ${{ secrets.MEUAPP_KEYSTORE_BASE64 }}
+          MEUAPP_KEYSTORE_SENHA: ${{ secrets.MEUAPP_KEYSTORE_SENHA }}
+          MEUAPP_KEY_ALIAS: ${{ secrets.MEUAPP_KEY_ALIAS }}
+        run: |
+          if [ -z "$MEUAPP_KEYSTORE_BASE64" ] || [ -z "$MEUAPP_KEYSTORE_SENHA" ] || [ -z "$MEUAPP_KEY_ALIAS" ]; then
+            echo "::warning::Sem os segredos da chave: gerando uma chave TEMPORÁRIA (APK só para teste; veja meuapp/LEIA-ME.md, passo 3)."
+            MEUAPP_KEYSTORE_SENHA="teste-$(date +%s)"
+            MEUAPP_KEY_ALIAS="teste"
+            keytool -genkeypair -keystore "$RUNNER_TEMP/meuapp.jks" -storetype PKCS12 \
+              -storepass "$MEUAPP_KEYSTORE_SENHA" -keypass "$MEUAPP_KEYSTORE_SENHA" -alias teste \
+              -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Teste" >/dev/null
+            echo "APK_TIPO=teste" >> "$GITHUB_ENV"
+          else
+            printf '%s' "$MEUAPP_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/meuapp.jks"
+            echo "APK_TIPO=oficial" >> "$GITHUB_ENV"
+          fi
+          touch local.properties local.dev.properties
+          {
+            echo "NUVIO_RELEASE_STORE_FILE=$RUNNER_TEMP/meuapp.jks"
+            echo "NUVIO_RELEASE_KEY_ALIAS=$MEUAPP_KEY_ALIAS"
+            echo "NUVIO_RELEASE_KEY_PASSWORD=$MEUAPP_KEYSTORE_SENHA"
+            echo "NUVIO_RELEASE_STORE_PASSWORD=$MEUAPP_KEYSTORE_SENHA"
+          } >> "$GITHUB_ENV"
+
+      - name: Componentes do player (exigidos pelo projeto)
+        run: |
+          python3 native/usenet/scripts/fetch_prebuilts.py
+          python3 native/usenet/scripts/check_prebuilts.py
+
+      - name: Compilar
+        run: ./gradlew :app:assembleFullRelease --stacktrace
+
+      - name: Separar o APK
+        run: |
+          NOME=$(python3 -c "import json;print(json.load(open('meuapp/config.json'))['nome'].replace(' ','-'))")
+          VERSAO=$(python3 -c "import json;print(json.load(open('meuapp/config.json')).get('versao_nome','1.0.0'))")
+          mkdir -p saida
+          APK=$(find app/build/outputs/apk/full/release -name '*universal*.apk' | head -n1)
+          [ -n "$APK" ] || APK=$(find app/build/outputs/apk/full/release -name '*.apk' | head -n1)
+          cp "$APK" "saida/${NOME}-${VERSAO}.apk"
+          ls -la saida
+
+      - name: Publicar para download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="apk-${{ github.run_number }}"
+          gh release create "$TAG" saida/*.apk --repo "${{ github.repository }}" --prerelease \
+            --title "APK ${{ github.run_number }} (${APK_TIPO})" \
+            --notes "Gerado pelo workflow Gerar meu app. Chave: ${APK_TIPO}."
+
+      - name: Entregar o APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: meu-app
+          path: saida/*.apk
+          if-no-files-found: error
+          retention-days: 30

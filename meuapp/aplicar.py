@@ -1,0 +1,237 @@
+#!/usr/bin/env python3
+"""
+Aplica a sua marca e a ligação com o painel no código do NuvioTV.
+
+Rode na raiz do projeto (a pasta que tem 'app/' e 'meuapp/'):
+    python3 meuapp/aplicar.py
+
+Pode rodar quantas vezes quiser: o que já foi aplicado não é aplicado de novo.
+Lê as configurações de meuapp/config.json e as imagens de meuapp/marca/.
+"""
+import json
+import re
+import shutil
+import sys
+from pathlib import Path
+
+RAIZ = Path.cwd()
+MEU = RAIZ / "meuapp"
+APP = RAIZ / "app"
+MAIN = APP / "src" / "main"
+JAVA = MAIN / "java" / "com" / "nuvio" / "tv"
+
+
+def falhar(msg):
+    print("ERRO:", msg)
+    sys.exit(1)
+
+
+def ler(p):
+    # newline="" mantém as quebras de linha do jeito que estão no arquivo
+    with open(p, encoding="utf-8", newline="") as f:
+        return f.read()
+
+
+def gravar(p, txt):
+    with open(p, "w", encoding="utf-8", newline="") as f:
+        f.write(txt)
+
+
+def trocar_uma_vez(arquivo, marcador, ancora, novo, descricao):
+    """Troca 'ancora' por 'novo', só se 'marcador' ainda não estiver no arquivo."""
+    txt = ler(arquivo)
+    if marcador in txt:
+        print(f"  = {descricao} (já aplicado)")
+        return
+    if ancora not in txt:
+        falhar(f"não achei o ponto de encaixe para: {descricao}\n  arquivo: {arquivo}\n"
+               "  (o NuvioTV pode ter mudado; me mande este erro)")
+    gravar(arquivo, txt.replace(ancora, novo, 1))
+    print(f"  + {descricao}")
+
+
+def kotlin_str(s):
+    return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
+
+
+def main():
+    if not (APP / "build.gradle.kts").exists() or not MEU.exists():
+        falhar("rode este script na raiz do projeto NuvioTV (onde ficam as pastas app/ e meuapp/).")
+
+    cfg = json.loads(ler(MEU / "config.json"))
+    nome = cfg["nome"].strip()
+    painel = cfg["painel_url"].strip().rstrip("/")
+    app_id = cfg["application_id"].strip()
+    versao_nome = str(cfg.get("versao_nome", "1.0.0")).strip()
+    versao_codigo = int(cfg.get("versao_codigo", 1))
+
+    if not re.match(r"^https?://[^/\s]+$", painel):
+        falhar("painel_url precisa ser só o endereço, ex.: http://padaria.maxgestor.pro")
+    if not re.match(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$", app_id):
+        falhar("application_id inválido. Use algo como pro.maxgestor.padaria (minúsculas, com pontos).")
+    if app_id.startswith("com.nuvio"):
+        falhar("escolha um application_id seu (não pode começar com com.nuvio).")
+
+    print("1) Copiando os arquivos novos")
+    for origem in (MEU / "src").rglob("*"):
+        if origem.is_file():
+            destino = RAIZ / origem.relative_to(MEU / "src")
+            destino.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(origem, destino)
+            print("  +", destino.relative_to(RAIZ))
+
+    pasta_cfg = JAVA / "core" / "painel"
+    pasta_cfg.mkdir(parents=True, exist_ok=True)
+    gravar(pasta_cfg / "PainelConfig.kt",
+           "package com.nuvio.tv.core.painel\n\n"
+           "/** Gerado por meuapp/aplicar.py a partir de meuapp/config.json. */\n"
+           "object PainelConfig {\n"
+           f"    const val URL_PAINEL = {kotlin_str(painel)}\n"
+           f"    const val NOME_APP = {kotlin_str(nome)}\n"
+           "}\n")
+    print("  + PainelConfig.kt (painel:", painel + ")")
+
+    print("2) Ligando a tela de ativação na abertura do app")
+    main_activity = JAVA / "MainActivity.kt"
+    trocar_uma_vez(main_activity, "import com.nuvio.tv.core.painel.PainelSessao",
+                   "import com.nuvio.tv.ui.components.StartupDestination\n",
+                   "import com.nuvio.tv.ui.components.StartupDestination\n"
+                   "import com.nuvio.tv.core.painel.PainelEstado\n"
+                   "import com.nuvio.tv.core.painel.PainelSessao\n"
+                   "import com.nuvio.tv.ui.screens.painel.PainelLoginScreen\n",
+                   "imports")
+    trocar_uma_vez(main_activity, "lateinit var painelSessao: PainelSessao",
+                   "    lateinit var experienceModeDataStore: ExperienceModeDataStore\n",
+                   "    lateinit var experienceModeDataStore: ExperienceModeDataStore\n\n"
+                   "    @Inject\n"
+                   "    lateinit var painelSessao: PainelSessao\n",
+                   "injeção da sessão do painel")
+    trocar_uma_vez(main_activity, "val painelEstado by painelSessao.estado.collectAsState()",
+                   "            val authState by authManager.authState.collectAsState()\n",
+                   "            val authState by authManager.authState.collectAsState()\n"
+                   "            val painelEstado by painelSessao.estado.collectAsState()\n",
+                   "estado do painel na tela")
+    trocar_uma_vez(main_activity, "PainelLoginScreen(",
+                   "                    if (!surfaceContentReady) {\n"
+                   "                        // Still loading auth state; nothing to show yet.\n"
+                   "                    } else if (\n",
+                   "                    if (painelEstado !is PainelEstado.Liberado) {\n"
+                   "                        // Painel: só entra quem estiver liberado.\n"
+                   "                        startupDestination = StartupDestination.Setup\n"
+                   "                        PainelLoginScreen(\n"
+                   "                            sessao = painelSessao,\n"
+                   "                            onSair = { finish() }\n"
+                   "                        )\n"
+                   "                    } else if (!surfaceContentReady) {\n"
+                   "                        // Still loading auth state; nothing to show yet.\n"
+                   "                    } else if (\n",
+                   "bloqueio até liberar")
+    trocar_uma_vez(main_activity, "painelSessao.verificar()",
+                   "    override fun onResume() {\n        super.onResume()\n",
+                   "    override fun onResume() {\n        super.onResume()\n"
+                   "        lifecycleScope.launch { painelSessao.verificar() }\n",
+                   "conferir o painel ao abrir/voltar ao app")
+
+    print("3) Sem addons padrão do Nuvio (o app usa só o do painel)")
+    trocar_uma_vez(JAVA / "data" / "local" / "AddonPreferences.kt", "private fun getDefaultAddons(): Set<String> = emptySet()",
+                   'private fun getDefaultAddons(): Set<String> = setOf(\n'
+                   '        "https://v3-cinemeta.strem.io",\n'
+                   '        "https://opensubtitles-v3.strem.io"\n'
+                   '    )',
+                   "private fun getDefaultAddons(): Set<String> = emptySet()",
+                   "addons padrão")
+
+    print("4) Nome, identificação e versão do app")
+    gradle = APP / "build.gradle.kts"
+    txt = ler(gradle)
+    txt2 = re.sub(r'(defaultConfig\s*\{[^}]*?applicationId\s*=\s*)"[^"]*"', lambda m: m.group(1) + f'"{app_id}"', txt, count=1, flags=re.S)
+    txt2 = re.sub(r'(defaultConfig\s*\{[^}]*?versionCode\s*=\s*)\d+', lambda m: m.group(1) + str(versao_codigo), txt2, count=1, flags=re.S)
+    txt2 = re.sub(r'(defaultConfig\s*\{[^}]*?versionName\s*=\s*)"[^"]*"', lambda m: m.group(1) + f'"{versao_nome}"', txt2, count=1, flags=re.S)
+    # Desliga a atualização automática do Nuvio oficial (senão o app ofereceria trocar pelo Nuvio).
+    txt2 = re.sub(r'(create\("full"\)\s*\{.*?FEATURE_IN_APP_UPDATES_ENABLED",\s*)"true"', r'\1"false"', txt2, count=1, flags=re.S)
+    if f'applicationId = "{app_id}"' not in txt2:
+        falhar("não consegui trocar o applicationId no app/build.gradle.kts")
+    gravar(gradle, txt2)
+    print(f"  + applicationId={app_id}  versão={versao_nome} ({versao_codigo})  atualizador do Nuvio desligado")
+
+    n = 0
+    for strings in (MAIN / "res").glob("values*/strings.xml"):
+        s = ler(strings)
+        novo = re.sub(r'(<string name="app_name"[^>]*>)[^<]*(</string>)', lambda m: m.group(1) + nome.replace("&", "&amp;").replace("<", "&lt;").replace("'", "\\'") + m.group(2), s)
+        if novo != s:
+            gravar(strings, novo)
+            n += 1
+    print(f"  + nome '{nome}' em {n} idioma(s)")
+
+    print("5) Imagens da marca")
+    aplicar_imagens(nome)
+    print("\nPRONTO. Agora é só compilar (o GitHub Actions faz isso sozinho).")
+
+
+def aplicar_imagens(nome):
+    try:
+        from PIL import Image, ImageDraw, ImageFont
+    except ImportError:
+        falhar("falta o Pillow: pip install pillow")
+
+    marca = MEU / "marca"
+    logo_p, icone_p, banner_p = marca / "logo.png", marca / "icone.png", marca / "banner.png"
+    if not logo_p.exists() or not icone_p.exists():
+        falhar("coloque meuapp/marca/logo.png (logo deitado, fundo transparente) e meuapp/marca/icone.png (quadrado).")
+
+    logo = Image.open(logo_p).convert("RGBA")
+    icone = Image.open(icone_p).convert("RGBA")
+    banner = Image.open(banner_p).convert("RGBA") if banner_p.exists() else None
+
+    def caber(img, w, h, fundo=(0, 0, 0, 0), margem=0.0):
+        tela = Image.new("RGBA", (w, h), fundo)
+        mw, mh = int(w * (1 - 2 * margem)), int(h * (1 - 2 * margem))
+        c = img.copy()
+        c.thumbnail((mw, mh), Image.LANCZOS)
+        tela.alpha_composite(c, ((w - c.width) // 2, (h - c.height) // 2))
+        return tela
+
+    def cobrir(img, w, h):
+        r = max(w / img.width, h / img.height)
+        c = img.resize((max(1, int(img.width * r)), max(1, int(img.height * r))), Image.LANCZOS)
+        x, y = (c.width - w) // 2, (c.height - h) // 2
+        return c.crop((x, y, x + w, y + h))
+
+    def salvar(img, destino):
+        # Mantém o mesmo formato do arquivo original.
+        if destino.suffix.lower() == ".webp":
+            img.save(destino, "WEBP", quality=95)
+        else:
+            img.save(destino, "PNG")
+
+    trocados = 0
+    for pasta in (MAIN / "res").iterdir():
+        if not pasta.is_dir() or not (pasta.name.startswith("drawable") or pasta.name.startswith("mipmap")):
+            continue
+        for arq in pasta.iterdir():
+            base = arq.stem
+            if arq.suffix.lower() not in (".png", ".webp"):
+                continue
+            try:
+                w, h = Image.open(arq).size
+            except Exception:
+                continue
+            if base.startswith("app_logo_wordmark"):
+                salvar(caber(logo, w, h), arq)
+            elif base == "app_logo_mark":
+                salvar(caber(icone, w, h), arq)
+            elif base.startswith("ic_launcher"):
+                salvar(cobrir(icone, w, h), arq)
+            elif base.startswith("banner"):
+                if banner is not None:
+                    salvar(cobrir(banner, w, h), arq)
+                else:
+                    salvar(caber(logo, w, h, fundo=(14, 14, 16, 255), margem=0.12), arq)
+            else:
+                continue
+            trocados += 1
+    print(f"  + {trocados} imagens trocadas (logo, ícones e banner da TV)")
+
+
+if __name__ == "__main__":
+    main()
