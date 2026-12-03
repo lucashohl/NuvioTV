@@ -72,15 +72,19 @@ jobs:
       - name: Compilar
         run: ./gradlew :app:assembleFullRelease --stacktrace
 
-      - name: Separar o APK
+      - name: Separar os APKs
         run: |
           NOME=$(python3 -c "import json;print(json.load(open('meuapp/config.json'))['nome'].replace(' ','-'))")
           VERSAO=$(python3 -c "import json;print(json.load(open('meuapp/config.json')).get('versao_nome','1.0.0'))")
+          DIR=app/build/outputs/apk/full/release
           mkdir -p saida
-          APK=$(find app/build/outputs/apk/full/release -name '*universal*.apk' | head -n1)
-          [ -n "$APK" ] || APK=$(find app/build/outputs/apk/full/release -name '*.apk' | head -n1)
-          cp "$APK" "saida/${NOME}-${VERSAO}.apk"
+          pegar() { find "$DIR" -name "*$1*.apk" | head -n1; }
+          V7=$(pegar armeabi-v7a); V8=$(pegar arm64-v8a); UNI=$(pegar universal)
+          [ -n "$V7" ]  && cp "$V7"  "saida/${NOME}-${VERSAO}-TVBox-e-TV.apk"
+          [ -n "$V8" ]  && cp "$V8"  "saida/${NOME}-${VERSAO}-Celular.apk"
+          [ -n "$UNI" ] && cp "$UNI" "saida/${NOME}-${VERSAO}-Universal.apk"
           ls -la saida
+          [ "$(ls saida | wc -l)" -gt 0 ]
 
       - name: Publicar para download
         env:
