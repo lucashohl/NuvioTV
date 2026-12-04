@@ -5,10 +5,9 @@ package com.nuvio.tv.ui.screens.painel
 import android.content.Context
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -39,7 +37,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
@@ -56,6 +58,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
+import androidx.tv.material3.ClickableSurfaceDefaults
+import androidx.tv.material3.Surface
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -266,13 +270,13 @@ class PainelBrowseViewModel @Inject constructor(
 
 /**
  * Filmes ou Séries: categorias à esquerda; busca e capas à direita.
- * 5 capas por linha, mostrando 3 linhas e meia, sempre na proporção do pôster.
+ * 5 capas por linha ocupando todo o lado direito, com o nome embaixo.
  */
 @Composable
 fun PainelBrowseScreen(
     tipo: String,
     onAbrirFilme: (itemId: String, addonBaseUrl: String) -> Unit,
-    onAbrirSerie: (itemId: String) -> Unit,
+    onAbrirSerie: (itemId: String, addonBaseUrl: String) -> Unit,
     viewModel: PainelBrowseViewModel = hiltViewModel()
 ) {
     LaunchedEffect(tipo) { viewModel.iniciar(tipo) }
@@ -313,7 +317,7 @@ fun PainelBrowseScreen(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 8.dp, bottom = 2.dp, start = 4.dp)
             )
-            BoxWithConstraints(
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
@@ -326,35 +330,21 @@ fun PainelBrowseScreen(
                         texto = if (viewModel.busca.isNotEmpty()) "Nada encontrado com esse nome." else "Nada nesta categoria."
                     )
                     else -> {
-                        val espaco = 12.dp
-                        val margem = 8.dp
-                        // 3 linhas e meia de capas na altura disponível, na proporção 2:3.
-                        var alturaCapa = (maxHeight - margem - espaco * 3) / 3.5f
-                        var larguraCapa = alturaCapa * 2f / 3f
-                        val larguraMaxima = (maxWidth - margem * 2 - espaco * 4) / 5f
-                        if (larguraCapa > larguraMaxima) {
-                            larguraCapa = larguraMaxima
-                            alturaCapa = larguraCapa * 1.5f
-                        }
                         LazyVerticalGrid(
                             columns = GridCells.Fixed(5),
                             state = viewModel.grade,
-                            modifier = Modifier
-                                .width(larguraCapa * 5 + espaco * 4 + margem * 2)
-                                .fillMaxHeight(),
-                            contentPadding = PaddingValues(start = margem, top = margem, end = margem, bottom = 24.dp),
-                            horizontalArrangement = Arrangement.spacedBy(espaco),
-                            verticalArrangement = Arrangement.spacedBy(espaco)
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(start = 8.dp, top = 8.dp, end = 8.dp, bottom = 28.dp),
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(14.dp)
                         ) {
                             itemsIndexed(viewModel.itens, key = { _, item -> item.id }) { posicao, item ->
                                 PainelCapa(
                                     item = item,
-                                    largura = larguraCapa,
-                                    altura = alturaCapa,
                                     onFoco = { focado = item },
                                     onClick = {
                                         val endereco = viewModel.base ?: return@PainelCapa
-                                        if (tipo == "series") onAbrirSerie(item.id) else onAbrirFilme(item.id, endereco)
+                                        if (tipo == "series") onAbrirSerie(item.id, endereco) else onAbrirFilme(item.id, endereco)
                                     }
                                 )
                                 if (posicao >= viewModel.itens.size - 15) {
@@ -478,91 +468,150 @@ private fun PainelCampoBusca(
     onMudar: (String) -> Unit,
     onBuscar: (String) -> Unit
 ) {
-    var focado by remember { mutableStateOf(false) }
+    val teclado = LocalSoftwareKeyboardController.current
+    val focoCampo = remember { FocusRequester() }
+    val focoSuperficie = remember { FocusRequester() }
+    var editando by remember { mutableStateOf(false) }
+
     // Busca sozinha quando o cliente para de digitar.
     LaunchedEffect(texto) {
         delay(700L)
         val limpo = texto.trim()
         if (limpo.isEmpty() || limpo.length >= 2) onBuscar(limpo)
     }
-    BasicTextField(
-        value = texto,
-        onValueChange = onMudar,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { onBuscar(texto) }),
-        textStyle = TextStyle(color = NuvioTheme.colors.TextPrimary, fontSize = 18.sp),
-        cursorBrush = SolidColor(NuvioTheme.colors.TextPrimary),
+    // Apertou OK na barra: entra no campo e abre o teclado.
+    LaunchedEffect(editando) {
+        if (editando) {
+            runCatching { focoCampo.requestFocus() }
+            teclado?.show()
+        }
+    }
+
+    Surface(
+        onClick = { editando = true },
         modifier = Modifier
             .fillMaxWidth()
-            .onFocusChanged { focado = it.isFocused }
-            .border(
-                width = if (focado) 2.dp else 1.dp,
-                color = if (focado) NuvioTheme.colors.FocusRing else NuvioTheme.colors.Border,
+            .focusRequester(focoSuperficie),
+        colors = ClickableSurfaceDefaults.colors(
+            containerColor = NuvioTheme.colors.BackgroundElevated,
+            focusedContainerColor = NuvioTheme.colors.BackgroundElevated
+        ),
+        border = ClickableSurfaceDefaults.border(
+            border = Border(
+                border = BorderStroke(1.dp, NuvioTheme.colors.Border),
+                shape = RoundedCornerShape(10.dp)
+            ),
+            focusedBorder = Border(
+                border = BorderStroke(2.dp, NuvioTheme.colors.FocusRing),
                 shape = RoundedCornerShape(10.dp)
             )
-            .background(NuvioTheme.colors.BackgroundElevated, RoundedCornerShape(10.dp))
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        decorationBox = { campo ->
-            Box {
-                if (texto.isEmpty()) {
-                    Text(
-                        text = dica,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = NuvioTheme.colors.TextTertiary
-                    )
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(10.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1f)
+    ) {
+        Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 11.dp)) {
+            BasicTextField(
+                value = texto,
+                onValueChange = onMudar,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(
+                    onSearch = {
+                        onBuscar(texto)
+                        editando = false
+                        teclado?.hide()
+                        runCatching { focoSuperficie.requestFocus() }
+                    },
+                    onDone = {
+                        onBuscar(texto)
+                        editando = false
+                        teclado?.hide()
+                        runCatching { focoSuperficie.requestFocus() }
+                    }
+                ),
+                textStyle = TextStyle(color = NuvioTheme.colors.TextPrimary, fontSize = 18.sp),
+                cursorBrush = SolidColor(if (editando) NuvioTheme.colors.TextPrimary else Color.Transparent),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focoCampo)
+                    .focusProperties { canFocus = editando }
+                    .onFocusChanged {
+                        if (!it.isFocused && editando) {
+                            editando = false
+                            teclado?.hide()
+                        }
+                    },
+                decorationBox = { campo ->
+                    Box {
+                        if (texto.isEmpty()) {
+                            Text(
+                                text = dica,
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = NuvioTheme.colors.TextTertiary
+                            )
+                        }
+                        campo()
+                    }
                 }
-                campo()
-            }
+            )
         }
-    )
+    }
 }
 
 @Composable
 private fun PainelCapa(
     item: PainelItem,
-    largura: androidx.compose.ui.unit.Dp,
-    altura: androidx.compose.ui.unit.Dp,
     onFoco: () -> Unit,
     onClick: () -> Unit
 ) {
-    Card(
-        onClick = onClick,
-        modifier = Modifier
-            .size(width = largura, height = altura)
-            .onFocusChanged { if (it.isFocused) onFoco() },
-        colors = CardDefaults.colors(
-            containerColor = NuvioTheme.colors.BackgroundElevated,
-            focusedContainerColor = NuvioTheme.colors.BackgroundElevated
-        ),
-        border = CardDefaults.border(
-            focusedBorder = Border(
-                border = BorderStroke(3.dp, NuvioTheme.colors.FocusRing),
-                shape = RoundedCornerShape(8.dp)
-            )
-        ),
-        shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp)),
-        scale = CardDefaults.scale(focusedScale = 1.07f)
-    ) {
-        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text(
-                text = item.nome,
-                style = MaterialTheme.typography.bodySmall,
-                color = NuvioTheme.colors.TextSecondary,
-                textAlign = TextAlign.Center,
-                maxLines = 4,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(6.dp)
-            )
-            if (item.poster != null) {
-                AsyncImage(
-                    model = item.poster,
-                    contentDescription = item.nome,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
+    Column {
+        Card(
+            onClick = onClick,
+            modifier = Modifier
+                .fillMaxWidth()
+                .aspectRatio(2f / 3f)
+                .onFocusChanged { if (it.isFocused) onFoco() },
+            colors = CardDefaults.colors(
+                containerColor = NuvioTheme.colors.BackgroundElevated,
+                focusedContainerColor = NuvioTheme.colors.BackgroundElevated
+            ),
+            border = CardDefaults.border(
+                focusedBorder = Border(
+                    border = BorderStroke(3.dp, NuvioTheme.colors.FocusRing),
+                    shape = RoundedCornerShape(8.dp)
                 )
+            ),
+            shape = CardDefaults.shape(shape = RoundedCornerShape(8.dp)),
+            scale = CardDefaults.scale(focusedScale = 1.06f)
+        ) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Text(
+                    text = item.nome,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NuvioTheme.colors.TextSecondary,
+                    textAlign = TextAlign.Center,
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(6.dp)
+                )
+                if (item.poster != null) {
+                    AsyncImage(
+                        model = item.poster,
+                        contentDescription = item.nome,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
+        Text(
+            text = item.nome,
+            style = MaterialTheme.typography.bodySmall,
+            color = NuvioTheme.colors.TextSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 6.dp, start = 2.dp, end = 2.dp)
+        )
     }
 }
 

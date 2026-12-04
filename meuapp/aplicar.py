@@ -218,7 +218,7 @@ def main():
                    "import com.nuvio.tv.ui.screens.painel.PainelBrowseScreen\n"
                    "import com.nuvio.tv.ui.screens.painel.PainelCanaisScreen\n"
                    "import com.nuvio.tv.ui.screens.painel.PainelContaScreen\n"
-                   "import com.nuvio.tv.ui.screens.painel.PainelSerieScreen\n",
+                   ,
                    "import das telas do painel")
     rotas = ""
     for rota, tipo in (("painel_filmes", "movie"), ("painel_series", "series")):
@@ -234,8 +234,14 @@ def main():
                   "                        )\n"
                   "                    )\n"
                   "                },\n"
-                  "                onAbrirSerie = { itemId ->\n"
-                  '                    navController.navigate("painel_serie/" + android.net.Uri.encode(itemId))\n'
+                  "                onAbrirSerie = { itemId, addonBaseUrl ->\n"
+                  "                    navController.navigate(\n"
+                  "                        Screen.Detail.createRoute(\n"
+                  "                            itemId = itemId,\n"
+                  '                            itemType = "series",\n'
+                  "                            addonBaseUrl = addonBaseUrl\n"
+                  "                        )\n"
+                  "                    )\n"
                   "                }\n"
                   "            )\n"
                   "        }\n\n")
@@ -245,34 +251,11 @@ def main():
               '        rootComposable("painel_conta") {\n'
               "            PainelContaScreen()\n"
               "        }\n\n"
-              '        rootComposable("painel_serie/{serieId}", withInset = false) { entrada ->\n'
-              '            val serieId = entrada.arguments?.getString("serieId").orEmpty()\n'
-              "            PainelSerieScreen(\n"
-              "                serieId = serieId,\n"
-              "                onTocar = { ep ->\n"
-              "                    navController.navigate(\n"
-              "                        Screen.Player.createRoute(\n"
-              "                            streamUrl = ep.url,\n"
-              "                            title = ep.serieNome,\n"
-              "                            contentId = ep.serieId,\n"
-              '                            contentType = "series",\n'
-              "                            contentName = ep.serieNome,\n"
-              "                            poster = ep.poster,\n"
-              "                            backdrop = ep.fundo,\n"
-              "                            videoId = ep.episodioId,\n"
-              "                            season = ep.temporada,\n"
-              "                            episode = ep.episodio,\n"
-              "                            episodeTitle = ep.episodioTitulo,\n"
-              '                            bingeGroup = "painel-serie"\n'
-              "                        )\n"
-              "                    )\n"
-              "                }\n"
-              "            )\n"
-              "        }\n\n")
+              )
     trocar_uma_vez(nav_host, 'rootComposable("painel_filmes")',
                    "        rootComposable(Screen.Library.route) {\n",
                    rotas + "        rootComposable(Screen.Library.route) {\n",
-                   "rotas das telas Filmes, Canais, Séries, Série e Conta")
+                   "rotas das telas Filmes, Canais, Séries e Conta")
 
     print("10) Configurações mais simples")
     telas_ajustes = JAVA / "ui" / "screens" / "settings"
@@ -289,6 +272,28 @@ def main():
                    "                    SettingsToggleRow(\n                        title = stringResource(R.string.essential_p2p_streams),",
                    "                    if (false) SettingsToggleRow(\n                        title = stringResource(R.string.essential_p2p_streams),",
                    "sem Streams P2P (modo simples)")
+
+
+    print("11) Menu sem Busca e sem Configurações; série com temporadas mais para cima")
+    for rota, rotulo, icone in (("Screen.Search.route", "strNavSearch", "R.raw.sidebar_search"),
+                                ("Screen.Settings.route", "strNavSettings", "R.raw.sidebar_settings")):
+        bloco = ("                            add(\n"
+                 "                                DrawerItem(\n"
+                 f"                                    route = {rota},\n"
+                 f"                                    label = {rotulo},\n"
+                 f"                                    iconRes = {icone}\n"
+                 "                                )\n"
+                 "                            )\n")
+        txt = ler(main_activity)
+        if bloco in txt:
+            gravar(main_activity, txt.replace(bloco, "", 1))
+            print(f"  + {rotulo} removido do menu")
+        else:
+            print(f"  = {rotulo} (já removido)")
+    trocar_uma_vez(JAVA / "ui" / "screens" / "detail" / "HeroSection.kt", 'meta.apiType.equals("series", ignoreCase = true)) 440.dp',
+                   "targetValue = if (isTrailerPlaying) maxOf(540.dp, screenHeight) else 540.dp,",
+                   'targetValue = if (isTrailerPlaying) maxOf(540.dp, screenHeight) else if (meta.apiType.equals("series", ignoreCase = true)) 440.dp else 540.dp,',
+                   "temporadas e episódios aparecem sem rolar")
 
     print("7) Sem aviso de atualização do Nuvio oficial")
     full = APP / "src" / "full" / "java" / "com" / "nuvio" / "tv"

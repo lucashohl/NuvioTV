@@ -15,7 +15,7 @@ import java.util.concurrent.TimeUnit
 object PainelRede {
     private val http: OkHttpClient = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(150, TimeUnit.SECONDS)
         .build()
 
     fun codificar(valor: String): String = URLEncoder.encode(valor, "UTF-8").replace("+", "%20")

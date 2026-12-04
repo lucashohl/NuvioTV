@@ -2,6 +2,7 @@
 
 package com.nuvio.tv.ui.screens.painel
 
+import android.view.WindowManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -26,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,12 +46,14 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -339,6 +343,12 @@ fun PainelCanaisScreen(viewModel: PainelBrowseViewModel = hiltViewModel()) {
             onDismissRequest = { telaCheia = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            // Sem a sombra que o Android põe atrás de janelas de diálogo (deixava o vídeo escuro).
+            val janela = (LocalView.current.parent as? DialogWindowProvider)?.window
+            SideEffect {
+                janela?.setDimAmount(0f)
+                janela?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            }
             Box(
                 modifier = Modifier
                     .fillMaxSize()

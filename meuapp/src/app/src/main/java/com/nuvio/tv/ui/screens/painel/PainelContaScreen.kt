@@ -2,7 +2,11 @@
 
 package com.nuvio.tv.ui.screens.painel
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +20,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import com.nuvio.tv.ui.components.LoadingIndicator
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -23,10 +29,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -43,6 +52,8 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.core.painel.PainelConfig
 import com.nuvio.tv.core.painel.PainelRede
 import com.nuvio.tv.core.painel.PainelSessao
+import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.core.painel.painelAddonUrl
 import com.nuvio.tv.core.painel.painelToken
 import com.nuvio.tv.ui.theme.NuvioTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -82,6 +93,18 @@ class PainelContaViewModel @Inject constructor(
         private set
     var trocando by mutableStateOf<Int?>(null)
         private set
+    /** Nome da lista que está sendo carregada (mostra a tela de carregamento). */
+    var carregandoLista by mutableStateOf<String?>(null)
+        private set
+    var erroTroca by mutableStateOf<String?>(null)
+        private set
+    /** Lista nova pronta: o app reabre na tela inicial já com ela. */
+    var pronto by mutableStateOf(false)
+        private set
+    var suporteQr by mutableStateOf("")
+        private set
+    var suporteTelefone by mutableStateOf("")
+        private set
 
     private fun endereco(): String = PainelConfig.URL_PAINEL.trimEnd('/') + "/api/nuvio/conta.php"
 
@@ -105,19 +128,38 @@ class PainelContaViewModel @Inject constructor(
         val token = painelToken(context) ?: return
         trocando = lista.id
         aviso = ""
+        erroTroca = null
+        carregandoLista = lista.nome
         viewModelScope.launch {
             val r = PainelRede.enviar(endereco(), JSONObject().put("t", token).put("lista", lista.id))
             if (r == null || r.optString("estado") == "erro") {
-                aviso = r?.optString("mensagem")?.takeIf { it.isNotBlank() } ?: "Não foi possível trocar a lista. Tente de novo."
+                erroTroca = r?.optString("mensagem")?.takeIf { it.isNotBlank() } ?: "Não foi possível trocar a lista. Tente de novo."
                 trocando = null
                 return@launch
             }
             aplicar(r)
-            // Atualiza o conteúdo do app para a lista nova.
+            // Atualiza o app para a lista nova e espera o conteúdo dela carregar.
             sessao.verificar(forcar = true)
-            aviso = "Agora usando: ${lista.nome}. Filmes, Séries e Canais já mostram só esta lista."
+            val base = painelAddonUrl(context)
+            val catalogos = base?.let { PainelRede.pegar("$it/manifest.json") }?.optJSONArray("catalogs")
+            if (base == null || catalogos == null || catalogos.length() == 0) {
+                erroTroca = "A lista \"${lista.nome}\" não trouxe conteúdo agora. Confira essa lista no painel ou tente de novo em alguns minutos."
+                trocando = null
+                return@launch
+            }
+            // O servidor baixa a lista na primeira vez: abre a primeira página de cada fileira.
+            for (i in 0 until minOf(catalogos.length(), 3)) {
+                val c = catalogos.optJSONObject(i) ?: continue
+                PainelRede.pegar("$base/catalog/${c.optString("type")}/${PainelRede.codificar(c.optString("id"))}.json")
+            }
             trocando = null
+            pronto = true
         }
+    }
+
+    fun fecharErroTroca() {
+        erroTroca = null
+        carregandoLista = null
     }
 
     private fun aplicar(r: JSONObject?) {
@@ -166,113 +208,240 @@ class PainelContaViewModel @Inject constructor(
             }
         }
         listas = novas
+        val suporte = r.optJSONObject("suporte")
+        if (suporte != null) {
+            suporteQr = suporte.optString("qr")
+            suporteTelefone = suporte.optString("telefone")
+        }
     }
 }
 
-/** Menu "Conta": dados do acesso e escolha da lista em uso (nunca mistura listas). */
+/** Menu "Conta": dados do acesso, escolha da lista em uso e contato do suporte. */
 @Composable
 fun PainelContaScreen(viewModel: PainelContaViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) { viewModel.carregar() }
+    val context = LocalContext.current
 
-    Column(
+    // Lista nova carregada: reabre o app na tela inicial já com ela.
+    LaunchedEffect(viewModel.pronto) {
+        if (viewModel.pronto) {
+            val abrir = context.packageManager.getLaunchIntentForPackage(context.packageName)
+            if (abrir != null) {
+                abrir.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                context.startActivity(abrir)
+            }
+            context.acharActivity()?.finish()
+        }
+    }
+
+    val carregandoLista = viewModel.carregandoLista
+    if (carregandoLista != null) {
+        TelaTrocandoLista(
+            nome = carregandoLista,
+            erro = viewModel.erroTroca,
+            onVoltar = viewModel::fecharErroTroca
+        )
+        return
+    }
+
+    Row(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioTheme.colors.Background)
             .padding(start = 32.dp, top = 24.dp, end = 32.dp)
     ) {
-        Text(
-            text = "Conta",
-            style = MaterialTheme.typography.headlineMedium,
-            fontWeight = FontWeight.Bold,
-            color = NuvioTheme.colors.TextPrimary
-        )
-        Spacer(modifier = Modifier.height(16.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Conta",
+                style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold,
+                color = NuvioTheme.colors.TextPrimary
+            )
+            Spacer(modifier = Modifier.height(16.dp))
 
-        val erro = viewModel.erro
-        when {
-            viewModel.carregando -> PainelAviso(texto = "Carregando…")
-            erro != null -> PainelAviso(texto = erro, acao = "Tentar de novo", onAcao = viewModel::carregar)
-            else -> LazyColumn(
-                modifier = Modifier.widthIn(max = 720.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                contentPadding = PaddingValues(bottom = 32.dp)
-            ) {
-                item(key = "dados") {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(NuvioTheme.colors.BackgroundElevated, RoundedCornerShape(12.dp))
-                            .padding(18.dp)
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = viewModel.rotuloIdentificacao,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NuvioTheme.colors.TextSecondary
-                            )
-                            Text(
-                                text = viewModel.identificacao,
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                fontFamily = FontFamily.Monospace,
-                                color = NuvioTheme.colors.TextPrimary
-                            )
+            val erro = viewModel.erro
+            when {
+                viewModel.carregando -> PainelAviso(texto = "Carregando…")
+                erro != null -> PainelAviso(texto = erro, acao = "Tentar de novo", onAcao = viewModel::carregar)
+                else -> LazyColumn(
+                    modifier = Modifier.widthIn(max = 720.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 32.dp)
+                ) {
+                    item(key = "dados") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(NuvioTheme.colors.BackgroundElevated, RoundedCornerShape(12.dp))
+                                .padding(18.dp)
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = viewModel.rotuloIdentificacao,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NuvioTheme.colors.TextSecondary
+                                )
+                                Text(
+                                    text = viewModel.identificacao,
+                                    fontSize = 22.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = NuvioTheme.colors.TextPrimary
+                                )
+                            }
+                            Spacer(modifier = Modifier.width(16.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Assinatura",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = NuvioTheme.colors.TextSecondary
+                                )
+                                Text(
+                                    text = viewModel.vencimento,
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = NuvioTheme.colors.TextPrimary
+                                )
+                            }
                         }
-                        Spacer(modifier = Modifier.width(16.dp))
-                        Column(modifier = Modifier.weight(1f)) {
+                    }
+                    item(key = "titulo-listas") {
+                        Column(modifier = Modifier.padding(top = 10.dp)) {
                             Text(
-                                text = "Assinatura",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = NuvioTheme.colors.TextSecondary
-                            )
-                            Text(
-                                text = viewModel.vencimento,
+                                text = if (viewModel.listas.size > 1) "Suas listas (escolha qual usar)" else "Sua lista",
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = NuvioTheme.colors.TextPrimary
                             )
+                            Text(
+                                text = if (viewModel.listas.size > 1) {
+                                    "Filmes, Séries e Canais mostram só a lista em uso. As listas nunca se misturam."
+                                } else {
+                                    "Para adicionar outra lista, fale com o seu revendedor."
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NuvioTheme.colors.TextSecondary
+                            )
                         }
                     }
-                }
-                item(key = "titulo-listas") {
-                    Column(modifier = Modifier.padding(top = 10.dp)) {
-                        Text(
-                            text = if (viewModel.listas.size > 1) "Suas listas (escolha qual usar)" else "Sua lista",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = NuvioTheme.colors.TextPrimary
-                        )
-                        Text(
-                            text = if (viewModel.listas.size > 1) {
-                                "Filmes, Séries e Canais mostram só a lista em uso. As listas nunca se misturam."
-                            } else {
-                                "Para adicionar outra lista, fale com o seu revendedor."
-                            },
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NuvioTheme.colors.TextSecondary
+                    items(viewModel.listas, key = { "l${it.id}" }) { lista ->
+                        ListaConta(
+                            lista = lista,
+                            trocando = viewModel.trocando == lista.id,
+                            onClick = { viewModel.escolher(lista) }
                         )
                     }
-                }
-                items(viewModel.listas, key = { "l${it.id}" }) { lista ->
-                    ListaConta(
-                        lista = lista,
-                        trocando = viewModel.trocando == lista.id,
-                        onClick = { viewModel.escolher(lista) }
-                    )
-                }
-                if (viewModel.aviso.isNotBlank()) {
-                    item(key = "aviso") {
-                        Text(
-                            text = viewModel.aviso,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NuvioTheme.colors.TextPrimary,
-                            modifier = Modifier.padding(top = 6.dp)
-                        )
+                    if (viewModel.aviso.isNotBlank()) {
+                        item(key = "aviso") {
+                            Text(
+                                text = viewModel.aviso,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NuvioTheme.colors.TextPrimary,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
                     }
                 }
             }
         }
+
+        if (viewModel.suporteQr.isNotBlank() || viewModel.suporteTelefone.isNotBlank()) {
+            Spacer(modifier = Modifier.width(28.dp))
+            CartaoSuporte(qr = viewModel.suporteQr, telefone = viewModel.suporteTelefone)
+        }
     }
+}
+
+@Composable
+private fun CartaoSuporte(qr: String, telefone: String) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(250.dp)
+            .padding(top = 58.dp)
+            .background(NuvioTheme.colors.BackgroundElevated, RoundedCornerShape(12.dp))
+            .padding(18.dp)
+    ) {
+        Text(
+            text = "Suporte e dúvidas",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = NuvioTheme.colors.TextPrimary
+        )
+        if (qr.isNotBlank()) {
+            Spacer(modifier = Modifier.height(12.dp))
+            val imagem = remember(qr) { runCatching { QrCodeGenerator.generate(qr, 512).asImageBitmap() }.getOrNull() }
+            if (imagem != null) {
+                Image(
+                    bitmap = imagem,
+                    contentDescription = "QR Code do suporte",
+                    modifier = Modifier
+                        .size(180.dp)
+                        .background(Color.White, RoundedCornerShape(8.dp))
+                        .padding(6.dp)
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "Aponte a câmera do celular",
+                style = MaterialTheme.typography.bodySmall,
+                color = NuvioTheme.colors.TextSecondary
+            )
+        }
+        if (telefone.isNotBlank()) {
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "WhatsApp",
+                style = MaterialTheme.typography.labelMedium,
+                color = NuvioTheme.colors.TextSecondary
+            )
+            Text(
+                text = telefone,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = NuvioTheme.colors.TextPrimary
+            )
+        }
+    }
+}
+
+@Composable
+private fun TelaTrocandoLista(nome: String, erro: String?, onVoltar: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NuvioTheme.colors.Background),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (erro == null) {
+            LoadingIndicator(color = NuvioTheme.colors.FocusRing)
+            Spacer(modifier = Modifier.height(20.dp))
+            Text(
+                text = "Carregando a lista \"$nome\"…",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = NuvioTheme.colors.TextPrimary
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Na primeira vez pode levar até um minuto. O app volta sozinho para a tela inicial.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = NuvioTheme.colors.TextSecondary
+            )
+        } else {
+            PainelAviso(texto = erro, acao = "Voltar", onAcao = onVoltar)
+        }
+    }
+}
+
+private fun Context.acharActivity(): Activity? {
+    var atual: Context? = this
+    while (atual is ContextWrapper) {
+        if (atual is Activity) return atual
+        atual = atual.baseContext
+    }
+    return null
 }
 
 @Composable
