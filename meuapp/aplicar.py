@@ -469,6 +469,72 @@ def main():
                    '        <activity\n            android:name=".MainActivity"\n',
                    "trava vale também em tablet com Android 16")
 
+    print("17) Player: botões de voltar/avançar 10 s e toque duplo no celular")
+    player = JAVA / "ui" / "screens" / "player" / "PlayerScreen.kt"
+    trocar_uma_vez(player, "import androidx.compose.material.icons.filled.Replay10",
+                   "import androidx.compose.material.icons.filled.Pause\n",
+                   "import androidx.compose.material.icons.filled.Pause\n"
+                   "import androidx.compose.material.icons.filled.Replay10\n"
+                   "import androidx.compose.material.icons.filled.Forward10\n",
+                   "ícones de voltar/avançar")
+    trocar_uma_vez(player, "icon = Icons.Default.Replay10",
+                   "                    val canPause = uiState.isPlaying || uiState.isExoBufferingWithPlayIntent\n",
+                   "                    ControlButton(\n"
+                   "                        icon = Icons.Default.Replay10,\n"
+                   "                        contentDescription = \"Voltar 10 segundos\",\n"
+                   "                        onClick = onSeekBackward,\n"
+                   "                        upFocusRequester = progressUpTarget,\n"
+                   "                        onDownKey = onHideControls,\n"
+                   "                        onFocused = onResetHideTimer\n"
+                   "                    )\n\n"
+                   "                    val canPause = uiState.isPlaying || uiState.isExoBufferingWithPlayIntent\n",
+                   "botão voltar 10 s")
+    trocar_uma_vez(player, "icon = Icons.Default.Forward10",
+                   "                    if (showNextEpisodeButton) {\n",
+                   "                    ControlButton(\n"
+                   "                        icon = Icons.Default.Forward10,\n"
+                   "                        contentDescription = \"Avançar 10 segundos\",\n"
+                   "                        onClick = onSeekForward,\n"
+                   "                        upFocusRequester = progressUpTarget,\n"
+                   "                        onDownKey = onHideControls,\n"
+                   "                        onFocused = onResetHideTimer\n"
+                   "                    )\n\n"
+                   "                    if (showNextEpisodeButton) {\n",
+                   "botão avançar 10 s")
+    trocar_uma_vez(player, "com.nuvio.tv.core.painel.ToquePlayer(",
+                   "        // Controls overlay\n        AnimatedVisibility(\n            visible = playerControlsVisible,\n",
+                   "        // Padaria: toque no vídeo (1 toque = controles; 2 toques = voltar/avançar 10 s)\n"
+                   "        com.nuvio.tv.core.painel.ToquePlayer(\n"
+                   "            ativo = uiState.error == null &&\n"
+                   "                !uiState.showEpisodesPanel && !uiState.showSourcesPanel &&\n"
+                   "                !uiState.showChaptersPanel && !uiState.showPartyPanel &&\n"
+                   "                !uiState.showAudioOverlay && !uiState.showSubtitleOverlay &&\n"
+                   "                !uiState.showSubtitleStylePanel && !uiState.showSubtitleDelayOverlay &&\n"
+                   "                !uiState.showMoreDialog && !postPlayRecommendationState.isVisible,\n"
+                   "            onToque = {\n"
+                   "                if (uiState.showPauseOverlay) {\n"
+                   "                    viewModel.onEvent(PlayerEvent.OnSetPlaybackPaused(paused = false))\n"
+                   "                } else {\n"
+                   "                    viewModel.onEvent(PlayerEvent.OnToggleControls)\n"
+                   "                }\n"
+                   "            },\n"
+                   "            onPular = { frente ->\n"
+                   "                viewModel.onEvent(PlayerEvent.OnSeekBy(if (frente) 10_000L else -10_000L))\n"
+                   "            }\n"
+                   "        )\n\n"
+                   "        // Controls overlay\n        AnimatedVisibility(\n            visible = playerControlsVisible,\n",
+                   "toque e toque duplo no vídeo")
+
+    print("18) Assinatura completa (v1+v2+v3): alguns tablets Xiaomi recusam o APK sem a v1")
+    trocar_uma_vez(gradle, "enableV1Signing = true // Padaria",
+                   "            storePassword = releaseStorePasswordValue\n        }\n",
+                   "            storePassword = releaseStorePasswordValue\n"
+                   "            enableV1Signing = true // Padaria: aparelhos Xiaomi\n"
+                   "            enableV2Signing = true\n"
+                   "            enableV3Signing = true\n"
+                   "        }\n",
+                   "assinatura v1, v2 e v3")
+
     print("9) Imagens da marca")
     aplicar_imagens(nome)
     print("\nPRONTO. Agora é só compilar (o GitHub Actions faz isso sozinho).")

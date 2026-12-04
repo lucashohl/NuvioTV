@@ -7,6 +7,27 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.view.Window
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Modifier
@@ -69,7 +90,10 @@ object ToqueTv {
 
     private const val TOQUE_LONGO_MS = 500L
 
-    private class Alvo(val clique: List<SemanticsNode>, val foco: SemanticsNode?)
+    /** Áreas com toque próprio (ex.: o vídeo do player): o toque passa direto para elas. */
+    const val TAG_TOQUE_PROPRIO = "painel-toque-proprio"
+
+    private class Alvo(val clique: List<SemanticsNode>, val foco: SemanticsNode?, val proprio: Boolean)
 
     private class Interceptador(
         private val base: Window.Callback,
@@ -109,7 +133,7 @@ object ToqueTv {
             val decor = w.peekDecorView() ?: return false
             val raiz = acharCompose(decor) ?: return false
             val alvo = runCatching { procurar(raiz, x0, y0, decor) }.getOrNull() ?: return false
-            if (alvo.clique.isEmpty() && alvo.foco == null) return false
+            if (alvo.clique.isEmpty() && (alvo.proprio || alvo.foco == null)) return false
 
             // O item da TV recebe o toque como um "OK": cancela o toque comum para não clicar duas vezes.
             val cancelar = MotionEvent.obtain(event).apply { action = MotionEvent.ACTION_CANCEL }
@@ -168,12 +192,14 @@ object ToqueTv {
         val areaJanela = decor.width.toFloat() * decor.height.toFloat()
         val clique = ArrayList<SemanticsNode>()
         var foco: SemanticsNode? = null
+        var proprio = false
 
         fun visitar(no: SemanticsNode) {
             val r = runCatching { no.boundsInWindow }.getOrNull()
             if (r != null && r.contains(ponto)) {
                 val cfg = no.config
                 val desligado = cfg.contains(SemanticsProperties.Disabled)
+                if (cfg.getOrNull(SemanticsProperties.TestTag) == TAG_TOQUE_PROPRIO) proprio = true
                 if (!desligado && cfg.getOrNull(SemanticsActions.OnClick) != null) {
                     // Só guarda a "linha" do item tocado: o de cima e os que estão por baixo dele.
                     if (clique.isNotEmpty() && !contem(clique.last(), no)) clique.clear()
@@ -187,7 +213,7 @@ object ToqueTv {
             for (filho in no.children) visitar(filho)
         }
         visitar(raiz.semanticsOwner.unmergedRootSemanticsNode)
-        return Alvo(clique, if (clique.isEmpty()) foco else null)
+        return Alvo(clique, if (clique.isEmpty()) foco else null, proprio)
     }
 
     /** O nó [pai] é ancestral de [filho]? */
@@ -198,5 +224,55 @@ object ToqueTv {
             p = p.parent
         }
         return false
+    }
+}
+
+/**
+ * Toque no vídeo do player (celular/tablet):
+ * 1 toque mostra/esconde os controles; 2 toques do lado direito avançam 10 s e do esquerdo voltam 10 s.
+ */
+@Composable
+fun ToquePlayer(
+    ativo: Boolean,
+    onToque: () -> Unit,
+    onPular: (frente: Boolean) -> Unit
+) {
+    if (!ativo) return
+    var aviso by remember { mutableStateOf<Pair<Boolean, Long>?>(null) }
+    val toqueAtual by rememberUpdatedState(onToque)
+    val pularAtual by rememberUpdatedState(onPular)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .testTag(ToqueTv.TAG_TOQUE_PROPRIO)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onTap = { toqueAtual() },
+                    onDoubleTap = { posicao ->
+                        val frente = posicao.x > size.width / 2f
+                        pularAtual(frente)
+                        aviso = frente to System.currentTimeMillis()
+                    }
+                )
+            }
+    ) {
+        val atual = aviso
+        if (atual != null) {
+            LaunchedEffect(atual) {
+                delay(700L)
+                if (aviso == atual) aviso = null
+            }
+            Text(
+                text = if (atual.first) "10 s  ⏩" else "⏪  10 s",
+                color = Color.White,
+                fontSize = 22.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .align(if (atual.first) Alignment.CenterEnd else Alignment.CenterStart)
+                    .padding(horizontal = 64.dp)
+                    .background(Color(0x99000000), RoundedCornerShape(50))
+                    .padding(horizontal = 22.dp, vertical = 12.dp)
+            )
+        }
     }
 }
