@@ -82,12 +82,27 @@ jobs:
           cp "$APK" "saida/${NOME}-${VERSAO}.apk"
           ls -la saida
 
+      - name: Pacote da Play Store (AAB)
+        if: env.APK_TIPO == 'oficial'
+        run: |
+          ./gradlew :app:bundlePlaystoreRelease --stacktrace
+          NOME=$(python3 -c "import json;print(json.load(open('meuapp/config.json'))['nome'].replace(' ','-'))")
+          VERSAO=$(python3 -c "import json;print(json.load(open('meuapp/config.json')).get('versao_nome','1.0.0'))")
+          AAB=$(find app/build/outputs/bundle/playstoreRelease -name '*.aab' | head -n1)
+          [ -n "$AAB" ] || { echo "::error::AAB não encontrado"; exit 1; }
+          cp "$AAB" "saida/${NOME}-${VERSAO}-PlayStore.aab"
+          ls -la saida
+
+      - name: Aviso sobre a Play Store
+        if: env.APK_TIPO != 'oficial'
+        run: echo "::warning::O pacote da Play Store (AAB) só é gerado com a chave oficial cadastrada nos segredos (MEUAPP_KEYSTORE_BASE64, MEUAPP_KEYSTORE_SENHA, MEUAPP_KEY_ALIAS)."
+
       - name: Publicar para download
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="apk-${{ github.run_number }}"
-          gh release create "$TAG" saida/*.apk --repo "${{ github.repository }}" --prerelease \
+          gh release create "$TAG" saida/* --repo "${{ github.repository }}" --prerelease \
             --title "APK ${{ github.run_number }} (${APK_TIPO})" \
             --notes "Gerado pelo workflow Gerar meu app. Chave: ${APK_TIPO}."
 
@@ -95,6 +110,6 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: meu-app
-          path: saida/*.apk
+          path: saida/*
           if-no-files-found: error
           retention-days: 30

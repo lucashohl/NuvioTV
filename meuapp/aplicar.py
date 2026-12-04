@@ -307,6 +307,13 @@ def main():
                    "} ?: StreamAutoPlayMode.FIRST_STREAM,\n                streamAutoPlaySource",
                    "reprodução automática ao ler os ajustes")
 
+
+    print("13) Versão da Play Store com a sua identificação")
+    trocar_uma_vez(gradle, f'applicationId = "{app_id}" // Padaria: Play Store',
+                   'applicationId = "com.nuvio.app"',
+                   f'applicationId = "{app_id}" // Padaria: Play Store',
+                   "identificação da versão Play Store")
+
     print("7) Sem aviso de atualização do Nuvio oficial")
     full = APP / "src" / "full" / "java" / "com" / "nuvio" / "tv"
     trocar_uma_vez(full / "core" / "build" / "AppFeaturePolicy.kt", "val inAppUpdatesEnabled: Boolean = false",
