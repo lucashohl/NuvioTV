@@ -163,10 +163,11 @@ def main():
             n += 1
     print(f"  + nome '{nome}' em {n} idioma(s)")
 
-    print("6) Menu lateral: Filmes, Canais e Séries")
+    print("6) Menu lateral: Filmes, Canais, Séries e Conta (sem Biblioteca)")
     trocar_uma_vez(main_activity, "import androidx.compose.material.icons.filled.LiveTv",
                    "import androidx.compose.material.icons.filled.Home\n",
                    "import androidx.compose.material.icons.filled.Home\n"
+                   "import androidx.compose.material.icons.filled.AccountCircle\n"
                    "import androidx.compose.material.icons.filled.LiveTv\n"
                    "import androidx.compose.material.icons.filled.Movie\n"
                    "import androidx.compose.material.icons.filled.Tv\n",
@@ -176,15 +177,9 @@ def main():
                    "                            add(Screen.Home.route)\n"
                    '                            add("painel_filmes")\n'
                    '                            add("painel_canais")\n'
-                   '                            add("painel_series")\n',
+                   '                            add("painel_series")\n'
+                   '                            add("painel_conta")\n',
                    "telas do menu como telas principais")
-    ancora_home = ("                            add(\n"
-                   "                                DrawerItem(\n"
-                   "                                    route = Screen.Home.route,\n"
-                   "                                    label = strNavHome,\n"
-                   "                                    icon = Icons.Default.Home\n"
-                   "                                )\n"
-                   "                            )\n")
     def item_menu(rota, nome, icone):
         return ("                            add(\n"
                 "                                DrawerItem(\n"
@@ -193,39 +188,107 @@ def main():
                 f"                                    icon = Icons.Default.{icone}\n"
                 "                                )\n"
                 "                            )\n")
+    ancora_home = ("                            add(\n"
+                   "                                DrawerItem(\n"
+                   "                                    route = Screen.Home.route,\n"
+                   "                                    label = strNavHome,\n"
+                   "                                    icon = Icons.Default.Home\n"
+                   "                                )\n"
+                   "                            )\n")
     trocar_uma_vez(main_activity, 'route = "painel_filmes"', ancora_home,
                    ancora_home + item_menu("painel_filmes", "Filmes", "Movie")
                    + item_menu("painel_canais", "Canais", "LiveTv")
                    + item_menu("painel_series", "Séries", "Tv"),
                    "itens Filmes, Canais e Séries no menu")
+    ancora_biblioteca = ("                            add(\n"
+                         "                                DrawerItem(\n"
+                         "                                    route = Screen.Library.route,\n"
+                         "                                    label = strNavLibrary,\n"
+                         "                                    iconRes = R.raw.sidebar_library\n"
+                         "                                )\n"
+                         "                            )\n")
+    trocar_uma_vez(main_activity, 'route = "painel_conta"', ancora_biblioteca,
+                   item_menu("painel_conta", "Conta", "AccountCircle"),
+                   "Biblioteca trocada por Conta")
 
     nav_host = JAVA / "ui" / "navigation" / "NuvioNavHost.kt"
     trocar_uma_vez(nav_host, "import com.nuvio.tv.ui.screens.painel.PainelBrowseScreen",
                    "import com.nuvio.tv.ui.screens.search.DiscoverScreen\n",
                    "import com.nuvio.tv.ui.screens.search.DiscoverScreen\n"
-                   "import com.nuvio.tv.ui.screens.painel.PainelBrowseScreen\n",
-                   "import da tela de categorias")
+                   "import com.nuvio.tv.ui.screens.painel.PainelBrowseScreen\n"
+                   "import com.nuvio.tv.ui.screens.painel.PainelCanaisScreen\n"
+                   "import com.nuvio.tv.ui.screens.painel.PainelContaScreen\n"
+                   "import com.nuvio.tv.ui.screens.painel.PainelSerieScreen\n",
+                   "import das telas do painel")
     rotas = ""
-    for rota, tipo in (("painel_filmes", "movie"), ("painel_canais", "channel"), ("painel_series", "series")):
+    for rota, tipo in (("painel_filmes", "movie"), ("painel_series", "series")):
         rotas += (f'        rootComposable("{rota}") {{\n'
                   "            PainelBrowseScreen(\n"
                   f'                tipo = "{tipo}",\n'
-                  "                onAbrir = { itemId, itemType, addonBaseUrl, tocarDireto ->\n"
+                  "                onAbrirFilme = { itemId, addonBaseUrl ->\n"
                   "                    navController.navigate(\n"
                   "                        Screen.Detail.createRoute(\n"
                   "                            itemId = itemId,\n"
-                  "                            itemType = itemType,\n"
-                  "                            addonBaseUrl = addonBaseUrl,\n"
-                  "                            playOnLoad = tocarDireto\n"
+                  '                            itemType = "movie",\n'
+                  "                            addonBaseUrl = addonBaseUrl\n"
                   "                        )\n"
                   "                    )\n"
+                  "                },\n"
+                  "                onAbrirSerie = { itemId ->\n"
+                  '                    navController.navigate("painel_serie/" + android.net.Uri.encode(itemId))\n'
                   "                }\n"
                   "            )\n"
                   "        }\n\n")
+    rotas += ('        rootComposable("painel_canais") {\n'
+              "            PainelCanaisScreen()\n"
+              "        }\n\n"
+              '        rootComposable("painel_conta") {\n'
+              "            PainelContaScreen()\n"
+              "        }\n\n"
+              '        rootComposable("painel_serie/{serieId}", withInset = false) { entrada ->\n'
+              '            val serieId = entrada.arguments?.getString("serieId").orEmpty()\n'
+              "            PainelSerieScreen(\n"
+              "                serieId = serieId,\n"
+              "                onTocar = { ep ->\n"
+              "                    navController.navigate(\n"
+              "                        Screen.Player.createRoute(\n"
+              "                            streamUrl = ep.url,\n"
+              "                            title = ep.serieNome,\n"
+              "                            contentId = ep.serieId,\n"
+              '                            contentType = "series",\n'
+              "                            contentName = ep.serieNome,\n"
+              "                            poster = ep.poster,\n"
+              "                            backdrop = ep.fundo,\n"
+              "                            videoId = ep.episodioId,\n"
+              "                            season = ep.temporada,\n"
+              "                            episode = ep.episodio,\n"
+              "                            episodeTitle = ep.episodioTitulo,\n"
+              '                            bingeGroup = "painel-serie"\n'
+              "                        )\n"
+              "                    )\n"
+              "                }\n"
+              "            )\n"
+              "        }\n\n")
     trocar_uma_vez(nav_host, 'rootComposable("painel_filmes")',
                    "        rootComposable(Screen.Library.route) {\n",
                    rotas + "        rootComposable(Screen.Library.route) {\n",
-                   "rotas das telas Filmes, Canais e Séries")
+                   "rotas das telas Filmes, Canais, Séries, Série e Conta")
+
+    print("10) Configurações mais simples")
+    telas_ajustes = JAVA / "ui" / "screens" / "settings"
+    trocar_uma_vez(telas_ajustes / "SettingsCatalog.kt", "SettingsCategory.LAYOUT, SettingsCategory.TRACKING -> false",
+                   "        SettingsCategory.WATCH_PARTY -> isWatchPartyAvailable\n",
+                   "        SettingsCategory.WATCH_PARTY, SettingsCategory.LAYOUT, SettingsCategory.TRACKING -> false\n",
+                   "sem Assistir juntos, Layout e Rastreamento")
+    trocar_uma_vez(telas_ajustes / "PlaybackSettingsModel.kt", "section != PlaybackSection.P2P &&",
+                   "        section != PlaybackSection.BUFFER_NETWORK || settings.usesExoPlayerEngine\n",
+                   "        section != PlaybackSection.P2P &&\n"
+                   "            (section != PlaybackSection.BUFFER_NETWORK || settings.usesExoPlayerEngine)\n",
+                   "sem Streams P2P (modo avançado)")
+    trocar_uma_vez(telas_ajustes / "EssentialPlaybackSettingsContent.kt", "if (false) SettingsToggleRow(\n                        title = stringResource(R.string.essential_p2p_streams)",
+                   "                    SettingsToggleRow(\n                        title = stringResource(R.string.essential_p2p_streams),",
+                   "                    if (false) SettingsToggleRow(\n                        title = stringResource(R.string.essential_p2p_streams),",
+                   "sem Streams P2P (modo simples)")
 
     print("7) Sem aviso de atualização do Nuvio oficial")
     full = APP / "src" / "full" / "java" / "com" / "nuvio" / "tv"
