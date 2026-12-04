@@ -175,6 +175,7 @@ class PainelSessao @Inject constructor(
         }
 
         resposta.optJSONObject("app")?.let { app ->
+            PainelMarca.definir(context, app.optString("logo"))
             prefs.edit()
                 .putString(K_NOME, app.optString("nome"))
                 .putString(K_WHATSAPP, app.optString("whatsapp"))

@@ -35,7 +35,6 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -50,10 +49,10 @@ import androidx.tv.material3.Button
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.nuvio.tv.R
 import com.nuvio.tv.core.painel.PainelEstado
 import com.nuvio.tv.core.painel.PainelSessao
 import com.nuvio.tv.core.qr.QrCodeGenerator
+import com.nuvio.tv.ui.components.BrandWordmark
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -138,8 +137,7 @@ fun PainelLoginScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Image(
-                    painter = painterResource(id = R.drawable.app_logo_wordmark),
+                BrandWordmark(
                     contentDescription = sessao.nomeApp,
                     modifier = Modifier.height(44.dp)
                 )
