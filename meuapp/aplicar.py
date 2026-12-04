@@ -295,6 +295,18 @@ def main():
                    'targetValue = if (isTrailerPlaying) maxOf(540.dp, screenHeight) else if (meta.apiType.equals("series", ignoreCase = true)) 440.dp else 540.dp,',
                    "temporadas e episódios aparecem sem rolar")
 
+
+    print("12) Clicou, já toca (sem escolher a fonte) em filmes, séries e canais")
+    ajustes_player = JAVA / "data" / "local" / "PlayerSettingsDataStore.kt"
+    trocar_uma_vez(ajustes_player, "val streamAutoPlayMode: StreamAutoPlayMode = StreamAutoPlayMode.FIRST_STREAM,",
+                   "val streamAutoPlayMode: StreamAutoPlayMode = StreamAutoPlayMode.MANUAL,",
+                   "val streamAutoPlayMode: StreamAutoPlayMode = StreamAutoPlayMode.FIRST_STREAM,",
+                   "reprodução automática como padrão")
+    trocar_uma_vez(ajustes_player, "} ?: StreamAutoPlayMode.FIRST_STREAM,\n                streamAutoPlaySource",
+                   "} ?: StreamAutoPlayMode.MANUAL,\n                streamAutoPlaySource",
+                   "} ?: StreamAutoPlayMode.FIRST_STREAM,\n                streamAutoPlaySource",
+                   "reprodução automática ao ler os ajustes")
+
     print("7) Sem aviso de atualização do Nuvio oficial")
     full = APP / "src" / "full" / "java" / "com" / "nuvio" / "tv"
     trocar_uma_vez(full / "core" / "build" / "AppFeaturePolicy.kt", "val inAppUpdatesEnabled: Boolean = false",
