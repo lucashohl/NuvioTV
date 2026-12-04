@@ -163,7 +163,108 @@ def main():
             n += 1
     print(f"  + nome '{nome}' em {n} idioma(s)")
 
-    print("5) Imagens da marca")
+    print("6) Menu lateral: Filmes, Canais e Séries")
+    trocar_uma_vez(main_activity, "import androidx.compose.material.icons.filled.LiveTv",
+                   "import androidx.compose.material.icons.filled.Home\n",
+                   "import androidx.compose.material.icons.filled.Home\n"
+                   "import androidx.compose.material.icons.filled.LiveTv\n"
+                   "import androidx.compose.material.icons.filled.Movie\n"
+                   "import androidx.compose.material.icons.filled.Tv\n",
+                   "ícones do menu")
+    trocar_uma_vez(main_activity, 'add("painel_filmes")',
+                   "                            add(Screen.Home.route)\n",
+                   "                            add(Screen.Home.route)\n"
+                   '                            add("painel_filmes")\n'
+                   '                            add("painel_canais")\n'
+                   '                            add("painel_series")\n',
+                   "telas do menu como telas principais")
+    ancora_home = ("                            add(\n"
+                   "                                DrawerItem(\n"
+                   "                                    route = Screen.Home.route,\n"
+                   "                                    label = strNavHome,\n"
+                   "                                    icon = Icons.Default.Home\n"
+                   "                                )\n"
+                   "                            )\n")
+    def item_menu(rota, nome, icone):
+        return ("                            add(\n"
+                "                                DrawerItem(\n"
+                f'                                    route = "{rota}",\n'
+                f'                                    label = "{nome}",\n'
+                f"                                    icon = Icons.Default.{icone}\n"
+                "                                )\n"
+                "                            )\n")
+    trocar_uma_vez(main_activity, 'route = "painel_filmes"', ancora_home,
+                   ancora_home + item_menu("painel_filmes", "Filmes", "Movie")
+                   + item_menu("painel_canais", "Canais", "LiveTv")
+                   + item_menu("painel_series", "Séries", "Tv"),
+                   "itens Filmes, Canais e Séries no menu")
+
+    nav_host = JAVA / "ui" / "navigation" / "NuvioNavHost.kt"
+    trocar_uma_vez(nav_host, "import com.nuvio.tv.ui.screens.painel.PainelBrowseScreen",
+                   "import com.nuvio.tv.ui.screens.search.DiscoverScreen\n",
+                   "import com.nuvio.tv.ui.screens.search.DiscoverScreen\n"
+                   "import com.nuvio.tv.ui.screens.painel.PainelBrowseScreen\n",
+                   "import da tela de categorias")
+    rotas = ""
+    for rota, tipo in (("painel_filmes", "movie"), ("painel_canais", "channel"), ("painel_series", "series")):
+        rotas += (f'        rootComposable("{rota}") {{\n'
+                  "            PainelBrowseScreen(\n"
+                  f'                tipo = "{tipo}",\n'
+                  "                onAbrir = { itemId, itemType, addonBaseUrl, tocarDireto ->\n"
+                  "                    navController.navigate(\n"
+                  "                        Screen.Detail.createRoute(\n"
+                  "                            itemId = itemId,\n"
+                  "                            itemType = itemType,\n"
+                  "                            addonBaseUrl = addonBaseUrl,\n"
+                  "                            playOnLoad = tocarDireto\n"
+                  "                        )\n"
+                  "                    )\n"
+                  "                }\n"
+                  "            )\n"
+                  "        }\n\n")
+    trocar_uma_vez(nav_host, 'rootComposable("painel_filmes")',
+                   "        rootComposable(Screen.Library.route) {\n",
+                   rotas + "        rootComposable(Screen.Library.route) {\n",
+                   "rotas das telas Filmes, Canais e Séries")
+
+    print("7) Sem aviso de atualização do Nuvio oficial")
+    full = APP / "src" / "full" / "java" / "com" / "nuvio" / "tv"
+    trocar_uma_vez(full / "core" / "build" / "AppFeaturePolicy.kt", "val inAppUpdatesEnabled: Boolean = false",
+                   "val inAppUpdatesEnabled: Boolean = true",
+                   "val inAppUpdatesEnabled: Boolean = false",
+                   "botão de atualizar escondido")
+    atualizador = full / "updater" / "UpdateViewModel.kt"
+    trocar_uma_vez(atualizador, "Padaria: o app não procura atualização",
+                   "    fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean) {\n",
+                   "    fun checkForUpdates(force: Boolean, showNoUpdateFeedback: Boolean) {\n"
+                   "        if (APP_PAINEL_SEM_ATUALIZADOR) return // Padaria: o app não procura atualização do Nuvio\n",
+                   "busca de atualização desligada")
+    trocar_uma_vez(atualizador, "APP_PAINEL_SEM_ATUALIZADOR) {\n            UpdateJobService.cancelPeriodicCheck",
+                   "    private fun syncBackgroundJobs() {\n",
+                   "    private fun syncBackgroundJobs() {\n"
+                   "        if (APP_PAINEL_SEM_ATUALIZADOR) {\n"
+                   "            UpdateJobService.cancelPeriodicCheck(context)\n"
+                   "            UpdateJobService.cancelIdleInstall(context)\n"
+                   "            return\n"
+                   "        }\n",
+                   "verificação em segundo plano desligada")
+    trocar_uma_vez(atualizador, "private const val APP_PAINEL_SEM_ATUALIZADOR",
+                   "\n@HiltViewModel\nclass UpdateViewModel",
+                   "\nprivate const val APP_PAINEL_SEM_ATUALIZADOR = true\n\n@HiltViewModel\nclass UpdateViewModel",
+                   "constante do atualizador")
+
+    print("8) Um APK só para celular, TV Box, Android TV e Fire Stick")
+    trocar_uma_vez(gradle, 'abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a"))',
+                   "    defaultConfig {\n",
+                   "    defaultConfig {\n"
+                   '        ndk { abiFilters.addAll(listOf("armeabi-v7a", "arm64-v8a")) }\n',
+                   "só processadores ARM (todos os aparelhos reais)")
+    trocar_uma_vez(gradle, "isEnable = false // Padaria: um APK só",
+                   "            isEnable = !buildingAppBundle\n",
+                   "            isEnable = false // Padaria: um APK só\n",
+                   "sem dividir por aparelho")
+
+    print("9) Imagens da marca")
     aplicar_imagens(nome)
     print("\nPRONTO. Agora é só compilar (o GitHub Actions faz isso sozinho).")
 

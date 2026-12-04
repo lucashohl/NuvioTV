@@ -8,6 +8,10 @@ import android.util.Log
 import com.nuvio.tv.BuildConfig
 import com.nuvio.tv.data.local.AddonPreferences
 import com.nuvio.tv.data.local.AppOnboardingDataStore
+import com.nuvio.tv.data.local.ExperienceModeDataStore
+import com.nuvio.tv.data.local.LayoutPreferenceDataStore
+import com.nuvio.tv.domain.model.ExperienceMode
+import com.nuvio.tv.domain.model.HomeLayout
 import com.nuvio.tv.domain.repository.AddonRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +31,12 @@ import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
+
+/** Endereço do addon do painel guardado no aparelho (null = ainda não ativado). */
+fun painelAddonUrl(context: Context): String? =
+    context.getSharedPreferences("painel_sessao", Context.MODE_PRIVATE)
+        .getString("addon_url", null)
+        ?.takeIf { it.isNotBlank() }
 
 /** Situação do acesso deste aparelho no painel. */
 sealed class PainelEstado {
@@ -52,7 +62,9 @@ class PainelSessao @Inject constructor(
     @ApplicationContext private val context: Context,
     private val addonRepository: AddonRepository,
     private val addonPreferences: AddonPreferences,
-    private val onboarding: AppOnboardingDataStore
+    private val onboarding: AppOnboardingDataStore,
+    private val layoutPreferences: LayoutPreferenceDataStore,
+    private val experienceMode: ExperienceModeDataStore
 ) {
     private companion object {
         const val TAG = "PainelSessao"
@@ -185,6 +197,7 @@ class PainelSessao @Inject constructor(
                 Log.w(TAG, "Falha ao instalar o addon", e)
             }
             onboarding.setHasSeenAuthQrOnFirstLaunch(true)
+            prepararPrimeiroUso()
             prefs.edit()
                 .putString(K_ADDON, url)
                 .putString(K_VERSAO, versao)
@@ -224,6 +237,16 @@ class PainelSessao @Inject constructor(
         // Listas mudaram no painel: recarrega as fileiras.
         if (versao != prefs.getString(K_VERSAO, null) || prefs.getString(K_ADDON, null) != url) {
             addonRepository.fetchAddon(url)
+        }
+    }
+
+    /** Na primeira liberação, pula as telas de escolha do Nuvio: modo simples e tela inicial moderna. */
+    private suspend fun prepararPrimeiroUso() {
+        try {
+            if (!layoutPreferences.hasChosenLayout.first()) layoutPreferences.setLayout(HomeLayout.MODERN)
+            if (experienceMode.mode.first() == null) experienceMode.setMode(ExperienceMode.ESSENTIAL)
+        } catch (e: Exception) {
+            Log.w(TAG, "Falha ao preparar o primeiro uso", e)
         }
     }
 
