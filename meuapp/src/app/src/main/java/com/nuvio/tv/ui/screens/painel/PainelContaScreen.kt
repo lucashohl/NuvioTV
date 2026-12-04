@@ -36,6 +36,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
+import com.nuvio.tv.core.painel.PainelFonte
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -331,6 +334,9 @@ fun PainelContaScreen(viewModel: PainelContaViewModel = hiltViewModel()) {
                             onClick = { viewModel.escolher(lista) }
                         )
                     }
+                    item(key = "fonte") {
+                        TamanhoDaLetra()
+                    }
                     if (viewModel.aviso.isNotBlank()) {
                         item(key = "aviso") {
                             Text(
@@ -502,6 +508,82 @@ private fun ListaConta(lista: PainelListaConta, trocando: Boolean, onClick: () -
                     Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
                 }
             )
+        }
+    }
+}
+
+@Composable
+private fun TamanhoDaLetra() {
+    val context = LocalContext.current
+    val densidade = LocalDensity.current
+    val escolhido = PainelFonte.nivel
+    Column(modifier = Modifier.padding(top = 14.dp)) {
+        Text(
+            text = "Tamanho da letra",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            color = NuvioTheme.colors.TextPrimary
+        )
+        Text(
+            text = "Escolha o tamanho mais confortável. Muda na hora, no app todo.",
+            style = MaterialTheme.typography.bodySmall,
+            color = NuvioTheme.colors.TextSecondary
+        )
+        Spacer(modifier = Modifier.height(10.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+            PainelFonte.opcoes.forEachIndexed { indice, opcao ->
+                val ativo = indice == escolhido
+                Card(
+                    onClick = { PainelFonte.definir(context, indice) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(104.dp),
+                    colors = CardDefaults.colors(
+                        containerColor = if (ativo) NuvioTheme.colors.FocusRing else NuvioTheme.colors.BackgroundElevated,
+                        focusedContainerColor = if (ativo) NuvioTheme.colors.FocusRing else NuvioTheme.colors.BackgroundElevated
+                    ),
+                    border = CardDefaults.border(
+                        focusedBorder = Border(
+                            border = BorderStroke(3.dp, Color.White),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                    ),
+                    shape = CardDefaults.shape(shape = RoundedCornerShape(12.dp)),
+                    scale = CardDefaults.scale(focusedScale = 1.05f)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(6.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        // "Aa" desenhado no tamanho real de cada opção (não muda com a escolha atual).
+                        Text(
+                            text = "Aa",
+                            fontSize = with(densidade) { (22.dp * opcao.escala).toSp() },
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                        Text(
+                            text = opcao.nome,
+                            fontSize = with(densidade) { 12.dp.toSp() },
+                            lineHeight = with(densidade) { 14.dp.toSp() },
+                            color = if (ativo) Color.White else NuvioTheme.colors.TextSecondary,
+                            maxLines = 2,
+                            textAlign = TextAlign.Center
+                        )
+                        if (ativo) {
+                            Text(
+                                text = "✓ em uso",
+                                fontSize = with(densidade) { 11.dp.toSp() },
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

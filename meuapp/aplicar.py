@@ -50,6 +50,36 @@ def trocar_uma_vez(arquivo, marcador, ancora, novo, descricao):
     print(f"  + {descricao}")
 
 
+def inserir_toque_dialogos(txt):
+    """Põe ToqueTv.Janela() no começo do conteúdo de cada chamada Dialog(...) { ... }."""
+    saida, i, n = [], 0, 0
+    for m in re.finditer(r"(?m)^([ \t]*)Dialog\(", txt):
+        if m.start() < i:
+            continue
+        j, prof = m.end(), 1
+        while j < len(txt) and prof:
+            if txt[j] == "(":
+                prof += 1
+            elif txt[j] == ")":
+                prof -= 1
+            j += 1
+        k = j
+        while k < len(txt) and txt[k] in " \t":
+            k += 1
+        if k >= len(txt) or txt[k] != "{":
+            continue
+        fim_linha = txt.find("\n", k)
+        if fim_linha < 0 or txt[k + 1:fim_linha].strip() not in ("", "\r"):
+            continue
+        recuo = m.group(1) + "    "
+        saida.append(txt[i:fim_linha + 1])
+        saida.append(f"{recuo}com.nuvio.tv.core.painel.ToqueTv.Janela()\n")
+        i = fim_linha + 1
+        n += 1
+    saida.append(txt[i:])
+    return "".join(saida), n
+
+
 def kotlin_str(s):
     return '"' + s.replace("\\", "\\\\").replace('"', '\\"').replace("$", "\\$") + '"'
 
@@ -350,6 +380,71 @@ def main():
                    "            isEnable = !buildingAppBundle\n",
                    "            isEnable = false // Padaria: um APK só\n",
                    "sem dividir por aparelho")
+
+    print("14) Tamanho da letra (tela Conta)")
+    trocar_uma_vez(main_activity, "PainelFonte.iniciar(this)",
+                   "super.onCreate(savedInstanceState)\n",
+                   "super.onCreate(savedInstanceState)\n"
+                   "        com.nuvio.tv.core.painel.PainelFonte.iniciar(this)\n",
+                   "lê o tamanho de letra escolhido")
+    trocar_uma_vez(main_activity, "val painelEscalaFonte = ",
+                   "                val clampedFontScaleDensity = remember(systemDensity) {\n"
+                   "                    Density(\n"
+                   "                        density = systemDensity.density,\n"
+                   "                        fontScale = systemDensity.fontScale.coerceAtMost(MAX_SUPPORTED_FONT_SCALE)\n"
+                   "                    )\n"
+                   "                }\n",
+                   "                val painelEscalaFonte = com.nuvio.tv.core.painel.PainelFonte.escala\n"
+                   "                val clampedFontScaleDensity = remember(systemDensity, painelEscalaFonte) {\n"
+                   "                    Density(\n"
+                   "                        density = systemDensity.density,\n"
+                   "                        fontScale = systemDensity.fontScale.coerceAtMost(MAX_SUPPORTED_FONT_SCALE) * painelEscalaFonte\n"
+                   "                    )\n"
+                   "                }\n",
+                   "letra do app todo segue a escolha")
+
+    print("15) Toque na tela (celular e tablet)")
+    trocar_uma_vez(main_activity, "ToqueTv.instalar(window)",
+                   "    override fun onResume() {\n        super.onResume()\n",
+                   "    override fun onResume() {\n        super.onResume()\n"
+                   "        com.nuvio.tv.core.painel.ToqueTv.instalar(window)\n",
+                   "toque vira OK do controle")
+    trocar_uma_vez(main_activity, "ToqueTv.semToque(isSidebarExpanded)",
+                   "                    hazeState = if (modernSidebarBlurEnabled) sidebarHazeState else null,\n"
+                   "                    modifier = Modifier\n",
+                   "                    hazeState = if (modernSidebarBlurEnabled) sidebarHazeState else null,\n"
+                   "                    modifier = Modifier\n"
+                   "                        .then(com.nuvio.tv.core.painel.ToqueTv.semToque(isSidebarExpanded))\n",
+                   "botão do menu fechado não atrapalha o menu aberto")
+    trocar_uma_vez(main_activity, "ToqueTv.areaQueFecha",
+                   "        if (showSidebar && (sidebarVisible || sidebarShowExpandedPanel)) {\n",
+                   "        if (showSidebar && isSidebarExpanded && !sidebarCollapsePending) {\n"
+                   "            // Toque fora do menu aberto: fecha o menu.\n"
+                   "            Box(\n"
+                   "                modifier = Modifier\n"
+                   "                    .fillMaxSize()\n"
+                   "                    .then(com.nuvio.tv.core.painel.ToqueTv.areaQueFecha {\n"
+                   "                        pendingContentFocusTransfer = true\n"
+                   "                        sidebarCollapsePending = true\n"
+                   "                    })\n"
+                   "            )\n"
+                   "        }\n"
+                   "        if (showSidebar && (sidebarVisible || sidebarShowExpandedPanel)) {\n",
+                   "toque fora fecha o menu")
+    # Diálogos do Nuvio são janelas separadas: liga o toque nelas também.
+    for arq in sorted((JAVA / "ui").rglob("*.kt")):
+        if "painel" in arq.parts:
+            continue
+        txt = ler(arq)
+        if "import androidx.compose.ui.window.Dialog\n" not in txt and "import androidx.compose.ui.window.Dialog\r\n" not in txt:
+            continue
+        if "ToqueTv.Janela()" in txt:
+            print(f"  = toque no diálogo de {arq.name} (já aplicado)")
+            continue
+        novo, n = inserir_toque_dialogos(txt)
+        if n:
+            gravar(arq, novo)
+            print(f"  + toque em {n} diálogo(s) de {arq.name}")
 
     print("9) Imagens da marca")
     aplicar_imagens(nome)

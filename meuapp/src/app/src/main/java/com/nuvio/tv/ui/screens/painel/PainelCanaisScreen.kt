@@ -43,6 +43,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -355,6 +358,27 @@ fun PainelCanaisScreen(viewModel: PainelBrowseViewModel = hiltViewModel()) {
                     .background(Color.Black)
                     .focusRequester(foco)
                     .focusable()
+                    // Celular/tablet: deslizar para cima/baixo troca de canal; tocar mostra o nome;
+                    // dois toques saem da tela cheia.
+                    .pointerInput(Unit) {
+                        var arrasto = 0f
+                        detectVerticalDragGestures(
+                            onDragStart = { arrasto = 0f },
+                            onDragEnd = {
+                                val limite = 60.dp.toPx()
+                                if (arrasto < -limite) trocarCanal(1) else if (arrasto > limite) trocarCanal(-1)
+                            }
+                        ) { mudanca, delta ->
+                            mudanca.consume()
+                            arrasto += delta
+                        }
+                    }
+                    .pointerInput(Unit) {
+                        detectTapGestures(
+                            onTap = { mostrarNome = System.currentTimeMillis() },
+                            onDoubleTap = { telaCheia = false }
+                        )
+                    }
                     .onKeyEvent { evento ->
                         if (evento.type != KeyEventType.KeyDown) return@onKeyEvent false
                         when (evento.key) {
@@ -410,7 +434,7 @@ fun PainelCanaisScreen(viewModel: PainelBrowseViewModel = hiltViewModel()) {
                             color = Color.White
                         )
                         Text(
-                            text = situacao.ifEmpty { "▲ ▼ trocar de canal  ·  Voltar sai da tela cheia" },
+                            text = situacao.ifEmpty { "▲ ▼ ou deslize para trocar de canal  ·  Voltar sai da tela cheia" },
                             style = MaterialTheme.typography.bodySmall,
                             color = Color(0xCCFFFFFF)
                         )
