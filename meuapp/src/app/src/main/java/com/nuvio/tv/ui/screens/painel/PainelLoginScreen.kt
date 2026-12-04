@@ -1,4 +1,4 @@
-@file:OptIn(ExperimentalTvMaterial3Api::class)
+@file:OptIn(ExperimentalTvMaterial3Api::class, ExperimentalLayoutApi::class)
 
 package com.nuvio.tv.ui.screens.painel
 
@@ -7,6 +7,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -123,32 +129,42 @@ fun PainelLoginScreen(
     }
     val qr = remember(conteudoQr) { QrCodeGenerator.generate(conteudoQr, 512).asImageBitmap() }
 
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(NuvioTheme.colors.Background),
         contentAlignment = Alignment.Center
     ) {
+        // Celular deitado tem pouca altura: tudo fica menor e a tela rola.
+        val compacto = maxHeight < 520.dp || maxWidth < 840.dp
         Row(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 64.dp, vertical = 40.dp),
-            horizontalArrangement = Arrangement.spacedBy(56.dp),
+                .fillMaxSize()
+                .imePadding()
+                .padding(
+                    horizontal = if (compacto) 24.dp else 64.dp,
+                    vertical = if (compacto) 12.dp else 40.dp
+                ),
+            horizontalArrangement = Arrangement.spacedBy(if (compacto) 24.dp else 56.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+            ) {
                 BrandWordmark(
                     contentDescription = sessao.nomeApp,
-                    modifier = Modifier.height(44.dp)
+                    modifier = Modifier.height(if (compacto) 30.dp else 44.dp)
                 )
-                Spacer(modifier = Modifier.height(28.dp))
+                Spacer(modifier = Modifier.height(if (compacto) 10.dp else 28.dp))
                 Text(
                     text = titulo,
-                    style = MaterialTheme.typography.headlineMedium,
+                    style = if (compacto) MaterialTheme.typography.titleLarge else MaterialTheme.typography.headlineMedium,
                     fontWeight = FontWeight.Bold,
                     color = NuvioTheme.colors.TextPrimary
                 )
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(if (compacto) 8.dp else 18.dp))
 
                 if (mostrandoLogin) {
                     FormularioLogin(sessao = sessao, onVoltar = { mostrandoLogin = false })
@@ -163,11 +179,11 @@ fun PainelLoginScreen(
                         modifier = Modifier
                             .background(NuvioTheme.colors.BackgroundElevated, RoundedCornerShape(14.dp))
                             .border(1.dp, NuvioTheme.colors.Border, RoundedCornerShape(14.dp))
-                            .padding(horizontal = 26.dp, vertical = 14.dp)
+                            .padding(horizontal = if (compacto) 18.dp else 26.dp, vertical = if (compacto) 8.dp else 14.dp)
                     ) {
                         Text(
                             text = sessao.codigo,
-                            fontSize = 40.sp,
+                            fontSize = if (compacto) 28.sp else 40.sp,
                             fontWeight = FontWeight.Bold,
                             fontFamily = FontFamily.Monospace,
                             letterSpacing = 2.sp,
@@ -182,7 +198,7 @@ fun PainelLoginScreen(
                             color = NuvioTheme.colors.TextSecondary
                         )
                     }
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(if (compacto) 8.dp else 16.dp))
                     if (mensagem.isNotBlank()) {
                         Text(
                             text = mensagem,
@@ -196,8 +212,11 @@ fun PainelLoginScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = NuvioTheme.colors.TextTertiary
                     )
-                    Spacer(modifier = Modifier.height(26.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    Spacer(modifier = Modifier.height(if (compacto) 12.dp else 26.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
                         Button(
                             onClick = {
                                 escopo.launch {
@@ -232,9 +251,9 @@ fun PainelLoginScreen(
                     Image(
                         bitmap = qr,
                         contentDescription = null,
-                        modifier = Modifier.size(220.dp)
+                        modifier = Modifier.size(if (compacto) 130.dp else 220.dp)
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(if (compacto) 6.dp else 12.dp))
                     Text(
                         text = if (zap.isNotEmpty()) "Aponte a câmera do celular\npara falar com o suporte" else "Código do aparelho",
                         style = MaterialTheme.typography.bodyMedium,
@@ -266,7 +285,7 @@ private fun FormularioLogin(
 
     Column(
         modifier = Modifier.widthIn(max = 560.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Text(
             text = "Entre com o usuário e a senha que o seu revendedor passou.",
@@ -293,7 +312,10 @@ private fun FormularioLogin(
                 color = NuvioTheme.colors.Error
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
             Button(
                 onClick = {
                     escopo.launch {
@@ -350,7 +372,7 @@ private fun Campo(
                     shape = RoundedCornerShape(12.dp)
                 )
                 .background(NuvioTheme.colors.BackgroundElevated, RoundedCornerShape(12.dp))
-                .padding(horizontal = 18.dp, vertical = 14.dp)
+                .padding(horizontal = 16.dp, vertical = 11.dp)
         )
     }
 }

@@ -446,6 +446,29 @@ def main():
             gravar(arq, novo)
             print(f"  + toque em {n} diálogo(s) de {arq.name}")
 
+    print("16) Sempre deitado (horizontal) no celular e no tablet")
+    manifesto = APP / "src" / "main" / "AndroidManifest.xml"
+    txt = ler(manifesto)
+    if 'android:screenOrientation="landscape"' in txt:
+        print("  = tela travada na horizontal (já aplicado)")
+    else:
+        n = txt.count('            android:configChanges="orientation|')
+        if n == 0:
+            falhar("não achei as telas no AndroidManifest.xml para travar na horizontal")
+        txt = txt.replace('            android:configChanges="orientation|',
+                          '            android:screenOrientation="landscape"\n'
+                          '            android:configChanges="orientation|')
+        gravar(manifesto, txt)
+        print(f"  + tela travada na horizontal ({n} telas)")
+    # Android 16 em tablet ignora a trava sem este aviso no app.
+    trocar_uma_vez(manifesto, "PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY",
+                   '        <activity\n            android:name=".MainActivity"\n',
+                   '        <property\n'
+                   '            android:name="android.window.PROPERTY_COMPAT_ALLOW_RESTRICTED_RESIZABILITY"\n'
+                   '            android:value="true" />\n\n'
+                   '        <activity\n            android:name=".MainActivity"\n',
+                   "trava vale também em tablet com Android 16")
+
     print("9) Imagens da marca")
     aplicar_imagens(nome)
     print("\nPRONTO. Agora é só compilar (o GitHub Actions faz isso sozinho).")
