@@ -535,6 +535,46 @@ def main():
                    "        }\n",
                    "assinatura v1, v2 e v3")
 
+    print("19) Músicas (biblioteca do painel)")
+    trocar_uma_vez(main_activity, "import androidx.compose.material.icons.filled.LibraryMusic",
+                   "import androidx.compose.material.icons.filled.Tv\n",
+                   "import androidx.compose.material.icons.filled.Tv\n"
+                   "import androidx.compose.material.icons.filled.LibraryMusic\n",
+                   "ícone Músicas")
+    trocar_uma_vez(main_activity, 'add("painel_musicas")',
+                   '                            add("painel_series")\n',
+                   '                            add("painel_series")\n'
+                   '                            add("painel_musicas")\n',
+                   "Músicas como tela principal")
+    trocar_uma_vez(main_activity, 'route = "painel_musicas"',
+                   item_menu("painel_series", "Séries", "Tv"),
+                   item_menu("painel_series", "Séries", "Tv") + item_menu("painel_musicas", "Músicas", "LibraryMusic"),
+                   "item Músicas no menu")
+    trocar_uma_vez(nav_host, "import com.nuvio.tv.ui.screens.painel.PainelMusicasScreen",
+                   "import com.nuvio.tv.ui.screens.painel.PainelContaScreen\n",
+                   "import com.nuvio.tv.ui.screens.painel.PainelContaScreen\n"
+                   "import com.nuvio.tv.ui.screens.painel.PainelMusicasScreen\n",
+                   "import da tela Músicas")
+    trocar_uma_vez(nav_host, 'rootComposable("painel_musicas")',
+                   '        rootComposable("painel_conta") {\n',
+                   '        rootComposable("painel_musicas") {\n'
+                   "            PainelMusicasScreen()\n"
+                   "        }\n\n"
+                   '        rootComposable("painel_conta") {\n',
+                   "rota da tela Músicas")
+    trocar_uma_vez(APP / "src" / "main" / "AndroidManifest.xml", "PainelMusicaServico",
+                   "        <service\n            android:name=\".core.player.ExternalPlaybackKeepAliveService\"\n",
+                   "        <service\n"
+                   "            android:name=\".core.painel.PainelMusicaServico\"\n"
+                   "            android:exported=\"true\"\n"
+                   "            android:foregroundServiceType=\"mediaPlayback\">\n"
+                   "            <intent-filter>\n"
+                   "                <action android:name=\"androidx.media3.session.MediaSessionService\" />\n"
+                   "            </intent-filter>\n"
+                   "        </service>\n\n"
+                   "        <service\n            android:name=\".core.player.ExternalPlaybackKeepAliveService\"\n",
+                   "serviço que mantém a música tocando")
+
     print("9) Imagens da marca")
     aplicar_imagens(nome)
     print("\nPRONTO. Agora é só compilar (o GitHub Actions faz isso sozinho).")

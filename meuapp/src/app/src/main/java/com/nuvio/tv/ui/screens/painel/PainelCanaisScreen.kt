@@ -101,6 +101,8 @@ private fun itemDeMidia(url: String): MediaItem {
 @Composable
 fun PainelCanaisScreen(viewModel: PainelBrowseViewModel = hiltViewModel()) {
     LaunchedEffect(Unit) { viewModel.iniciar("channel") }
+    // Canal ao vivo e música ao mesmo tempo não: pausa a música.
+    LaunchedEffect(Unit) { com.nuvio.tv.core.painel.PainelMusica.pausar() }
 
     val context = LocalContext.current
     val escopo = rememberCoroutineScope()

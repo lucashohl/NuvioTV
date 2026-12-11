@@ -462,7 +462,7 @@ fun PainelBotaoLista(
 }
 
 @Composable
-private fun PainelCampoBusca(
+internal fun PainelCampoBusca(
     texto: String,
     dica: String,
     onMudar: (String) -> Unit,
