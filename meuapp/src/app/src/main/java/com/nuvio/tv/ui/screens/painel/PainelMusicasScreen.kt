@@ -566,7 +566,8 @@ private fun TelaLista(
     val capa = detalhe.capa.ifBlank { faixas.firstOrNull()?.capa.orEmpty() }
     LazyColumn(
         verticalArrangement = Arrangement.spacedBy(8.dp),
-        contentPadding = PaddingValues(start = 4.dp, end = 4.dp, bottom = rodape),
+        // Capa e lista mais para o meio (longe do menu da esquerda)
+        contentPadding = PaddingValues(start = if (estreito) 16.dp else 48.dp, end = if (estreito) 4.dp else 24.dp, top = 6.dp, bottom = rodape),
         modifier = Modifier.fillMaxSize()
     ) {
         item(key = "cabecalho") {
