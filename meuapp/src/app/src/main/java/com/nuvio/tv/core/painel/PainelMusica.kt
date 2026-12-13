@@ -34,7 +34,8 @@ data class PainelAlbum(
     val nome: String,
     val artista: String,
     val capa: String,
-    val total: Int
+    val total: Int,
+    val ano: Int = 0
 )
 
 /**

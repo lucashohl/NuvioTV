@@ -111,6 +111,7 @@ private val CartaoFoco = Color(0xFF2A2D33)
 private val Linha = Color(0xFF15171A)
 
 data class PainelArtista(val nome: String, val total: Int, val capa: String)
+data class PainelGenero(val nome: String, val total: Int, val capa: String)
 
 enum class AbaMusica(val titulo: String, val icone: ImageVector) {
     INICIO("Início", Icons.Default.Home),
@@ -127,7 +128,8 @@ data class DetalheMusica(
     val capa: String,
     val album: PainelAlbum? = null,
     val artista: String? = null,
-    val curtidas: Boolean = false
+    val curtidas: Boolean = false,
+    val genero: String? = null
 )
 
 @HiltViewModel
@@ -143,6 +145,8 @@ class PainelMusicasViewModel @Inject constructor(
     var albuns by mutableStateOf<List<PainelAlbum>>(emptyList())
         private set
     var artistas by mutableStateOf<List<PainelArtista>>(emptyList())
+        private set
+    var generos by mutableStateOf<List<PainelGenero>>(emptyList())
         private set
     var descobrir by mutableStateOf<List<PainelFaixa>>(emptyList())
         private set
@@ -176,7 +180,12 @@ class PainelMusicasViewModel @Inject constructor(
                 erro = null
                 albuns = (0 until lista.length()).mapNotNull { i ->
                     val a = lista.optJSONObject(i) ?: return@mapNotNull null
-                    PainelAlbum(a.optInt("id"), a.optString("nome"), a.optString("artista"), a.optString("capa"), a.optInt("faixas"))
+                    PainelAlbum(a.optInt("id"), a.optString("nome"), a.optString("artista"), a.optString("capa"), a.optInt("faixas"), a.optInt("ano"))
+                }
+                val g = endereco("generos")?.let { PainelRede.pegar(it) }?.optJSONArray("generos")
+                generos = if (g == null) emptyList() else (0 until g.length()).mapNotNull { i ->
+                    val o = g.optJSONObject(i) ?: return@mapNotNull null
+                    PainelGenero(o.optString("nome"), o.optInt("total"), o.optString("capa"))
                 }
             }
             carregando = false
@@ -214,7 +223,7 @@ class PainelMusicasViewModel @Inject constructor(
         detalhe = DetalheMusica(
             rotulo = if (a.artista.isBlank() || Regex("v[aá]rios|diversos|playlist|mix", RegexOption.IGNORE_CASE).containsMatchIn(a.artista)) "PLAYLIST" else "ÁLBUM",
             titulo = a.nome,
-            subtitulo = a.artista,
+            subtitulo = listOf(a.artista, if (a.ano > 0) a.ano.toString() else "").filter { it.isNotBlank() }.joinToString(" • "),
             capa = a.capa,
             album = a
         )
@@ -224,6 +233,11 @@ class PainelMusicasViewModel @Inject constructor(
     fun abrirArtista(a: PainelArtista) {
         detalhe = DetalheMusica("ARTISTA", a.nome, "", a.capa, artista = a.nome)
         carregarFaixas("artista&nome=" + PainelRede.codificar(a.nome))
+    }
+
+    fun abrirGenero(g: PainelGenero) {
+        detalhe = DetalheMusica("GÊNERO", g.nome, "", g.capa, genero = g.nome)
+        carregarFaixas("genero&nome=" + PainelRede.codificar(g.nome))
     }
 
     fun abrirCurtidas() {
@@ -422,6 +436,14 @@ private fun AbaInicio(viewModel: PainelMusicasViewModel, rodape: Dp, tocar: (Lis
                             onClick = { tocar(recentes, i, false) }
                         )
                     }
+                }
+            }
+        }
+        if (viewModel.generos.isNotEmpty()) {
+            item(span = { GridItemSpan(maxLineSpan) }) { TituloSecao("Gêneros") }
+            item(span = { GridItemSpan(maxLineSpan) }) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(14.dp), contentPadding = PaddingValues(vertical = 4.dp)) {
+                    items(viewModel.generos, key = { "g" + it.nome }) { g -> CartaoGenero(g) { viewModel.abrirGenero(g) } }
                 }
             }
         }
@@ -929,6 +951,45 @@ private fun CartaoCapa(
                 modifier = Modifier.padding(top = 8.dp)
             )
             Text(sub, color = NuvioTheme.colors.TextSecondary, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+    }
+}
+
+/** Cartão colorido de um gênero (cor tirada do nome, para cada gênero ter sempre a mesma). */
+@Composable
+private fun CartaoGenero(g: PainelGenero, onClick: () -> Unit) {
+    val cores = listOf(
+        Color(0xFF1E8C45), Color(0xFFE13300), Color(0xFF8D67AB), Color(0xFF1E3264), Color(0xFFBA5D07),
+        Color(0xFF148A08), Color(0xFFDC148C), Color(0xFF477D95), Color(0xFFAF2896), Color(0xFF503750)
+    )
+    val cor = cores[(g.nome.lowercase().hashCode() and 0x7fffffff) % cores.size]
+    Surface(
+        onClick = onClick,
+        modifier = Modifier.width(220.dp).height(118.dp),
+        colors = ClickableSurfaceDefaults.colors(containerColor = cor, focusedContainerColor = cor),
+        border = ClickableSurfaceDefaults.border(
+            focusedBorder = Border(BorderStroke(3.dp, Color.White), shape = RoundedCornerShape(12.dp))
+        ),
+        shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(12.dp)),
+        scale = ClickableSurfaceDefaults.scale(focusedScale = 1.05f)
+    ) {
+        Box(Modifier.fillMaxSize()) {
+            if (g.capa.isNotBlank()) {
+                AsyncImage(
+                    model = g.capa,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = 8.dp, bottom = 8.dp)
+                        .size(70.dp)
+                        .clip(RoundedCornerShape(6.dp))
+                )
+            }
+            Column(Modifier.padding(14.dp)) {
+                Text(g.nome, color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${g.total} música" + if (g.total == 1) "" else "s", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.bodySmall)
+            }
         }
     }
 }
