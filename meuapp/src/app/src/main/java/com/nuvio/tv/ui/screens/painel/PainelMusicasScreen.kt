@@ -103,8 +103,9 @@ import kotlinx.coroutines.launch
 import org.json.JSONArray
 import javax.inject.Inject
 
-/* Cores da tela de música (vermelho da Padaria TV). */
-private val Destaque = Color(0xFFE10600)
+/* Cores da tela de música (verde). */
+private val Destaque = Color(0xFF1ED760)
+private val TextoNoDestaque = Color.Black
 private val Cartao = Color(0xFF1A1C20)
 private val CartaoFoco = Color(0xFF2A2D33)
 private val Linha = Color(0xFF15171A)
@@ -298,7 +299,7 @@ fun PainelMusicasScreen(viewModel: PainelMusicasViewModel = hiltViewModel()) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF2A0606), NuvioTheme.colors.Background, NuvioTheme.colors.Background)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF0B2E18), NuvioTheme.colors.Background, NuvioTheme.colors.Background)))
     ) {
         val estreito = maxWidth < 760.dp
         val temTocando = PainelMusica.atual != null
@@ -347,9 +348,14 @@ fun PainelMusicasScreen(viewModel: PainelMusicasViewModel = hiltViewModel()) {
 
 @Composable
 private fun BarraAbas(viewModel: PainelMusicasViewModel) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-            items(AbaMusica.entries.toList()) { aba ->
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+        // Abas no meio da tela; o botão de atualizar fica no canto direito.
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 56.dp)
+        ) {
+            AbaMusica.entries.forEach { aba ->
                 val ativa = viewModel.aba == aba && viewModel.detalhe == null
                 Pilula(
                     texto = aba.titulo,
@@ -359,7 +365,7 @@ private fun BarraAbas(viewModel: PainelMusicasViewModel) {
                 )
             }
         }
-        BotaoRedondo(Icons.Default.Refresh, "Atualizar", tamanho = 42.dp) { viewModel.recarregar() }
+        BotaoRedondo(Icons.Default.Refresh, "Atualizar", tamanho = 42.dp, modifier = Modifier.align(Alignment.CenterEnd)) { viewModel.recarregar() }
     }
 }
 
@@ -370,8 +376,8 @@ private fun Pilula(texto: String, icone: ImageVector?, ativa: Boolean, onClick: 
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (ativa) Destaque else Cartao,
             focusedContainerColor = if (ativa) Destaque else Color.White,
-            contentColor = Color.White,
-            focusedContentColor = if (ativa) Color.White else Color.Black
+            contentColor = if (ativa) TextoNoDestaque else Color.White,
+            focusedContentColor = Color.Black
         ),
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = RoundedCornerShape(50))
@@ -707,7 +713,7 @@ private fun MiniPlayer(modifier: Modifier, onAbrir: () -> Unit) {
     Box(
         modifier = modifier
             .clip(RoundedCornerShape(18.dp))
-            .background(Brush.horizontalGradient(listOf(Color(0xFF3A0A0A), Color(0xFF16181C))))
+            .background(Brush.horizontalGradient(listOf(Color(0xFF0F3D21), Color(0xFF16181C))))
     ) {
         Column {
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)) {
@@ -762,7 +768,7 @@ private fun TocandoAgora(estreito: Boolean, onFechar: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Brush.verticalGradient(listOf(Color(0xFF4A0A0A), Color(0xFF0E0F11))))
+            .background(Brush.verticalGradient(listOf(Color(0xFF125029), Color(0xFF0E0F11))))
             .padding(horizontal = 32.dp, vertical = 22.dp)
     ) {
         BotaoRedondo(Icons.Default.KeyboardArrowDown, "Fechar", tamanho = 46.dp, modifier = Modifier.align(Alignment.TopStart), onClick = onFechar)
@@ -946,7 +952,7 @@ private fun CartaoArtista(a: PainelArtista, onClick: () -> Unit) {
 @Composable
 private fun Capa(url: String, nome: String, modifier: Modifier, iconeVazio: ImageVector = Icons.Default.MusicNote) {
     Box(
-        modifier = modifier.background(Brush.linearGradient(listOf(Color(0xFF6A0A0A), Color(0xFF17181B)))),
+        modifier = modifier.background(Brush.linearGradient(listOf(Color(0xFF136B35), Color(0xFF17181B)))),
         contentAlignment = Alignment.Center
     ) {
         Icon(iconeVazio, contentDescription = null, tint = Color.White.copy(alpha = 0.75f), modifier = Modifier.fillMaxSize(0.4f))
@@ -963,8 +969,8 @@ private fun BotaoPilula(texto: String, icone: ImageVector, principal: Boolean = 
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (principal) Destaque else Color.Transparent,
             focusedContainerColor = if (principal) Destaque else Color.White,
-            contentColor = Color.White,
-            focusedContentColor = if (principal) Color.White else Color.Black
+            contentColor = if (principal) TextoNoDestaque else Color.White,
+            focusedContentColor = Color.Black
         ),
         border = ClickableSurfaceDefaults.border(
             border = Border(BorderStroke(1.dp, if (principal) Destaque else Color.White.copy(alpha = 0.35f)), shape = RoundedCornerShape(50)),
@@ -997,8 +1003,8 @@ private fun BotaoRedondo(
         colors = ClickableSurfaceDefaults.colors(
             containerColor = if (principal) Destaque else Color.Transparent,
             focusedContainerColor = if (principal) Destaque else Color.White,
-            contentColor = cor ?: Color.White,
-            focusedContentColor = if (principal) Color.White else Color.Black
+            contentColor = if (principal) TextoNoDestaque else (cor ?: Color.White),
+            focusedContentColor = Color.Black
         ),
         border = ClickableSurfaceDefaults.border(
             focusedBorder = Border(BorderStroke(2.dp, Color.White), shape = CircleShape)
