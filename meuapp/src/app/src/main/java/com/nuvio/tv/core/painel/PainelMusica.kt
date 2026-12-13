@@ -24,7 +24,17 @@ data class PainelFaixa(
     val artista: String,
     val album: String,
     val capa: String,
-    val url: String
+    val url: String,
+    val duracao: Int = 0
+)
+
+/** Um álbum ou playlist da biblioteca do painel. */
+data class PainelAlbum(
+    val id: Int,
+    val nome: String,
+    val artista: String,
+    val capa: String,
+    val total: Int
 )
 
 /**
@@ -46,6 +56,9 @@ object PainelMusica {
     var aleatorio by mutableStateOf(false)
         private set
     var erro by mutableStateOf<String?>(null)
+        private set
+    /** Player.REPEAT_MODE_OFF / ALL / ONE */
+    var repetir by mutableIntStateOf(Player.REPEAT_MODE_ALL)
         private set
 
     val atual: PainelFaixa? get() = fila.getOrNull(indice)
@@ -73,6 +86,9 @@ object PainelMusica {
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 indice = p.currentMediaItemIndex
                 erro = null
+                val f = fila.getOrNull(indice)
+                val ctx = contexto
+                if (f != null && ctx != null) PainelMusicaLocal.registrarTocada(ctx, f)
             }
 
             override fun onPlaybackStateChanged(playbackState: Int) {
@@ -97,20 +113,7 @@ object PainelMusica {
         val p = garantir(context)
         fila = lista
         erro = null
-        val itens = lista.map { f ->
-            MediaItem.Builder()
-                .setUri(f.url)
-                .setMediaId(f.id.toString())
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(f.titulo)
-                        .setArtist(f.artista)
-                        .setAlbumTitle(f.album)
-                        .apply { if (f.capa.isNotBlank()) setArtworkUri(android.net.Uri.parse(f.capa)) }
-                        .build()
-                )
-                .build()
-        }
+        val itens = lista.map { item(it) }
         p.shuffleModeEnabled = embaralhar
         aleatorio = embaralhar
         val comeco = if (embaralhar) lista.indices.random() else inicio.coerceIn(0, lista.lastIndex)
@@ -120,6 +123,20 @@ object PainelMusica {
         p.play()
         iniciarServico(context)
     }
+
+    private fun item(f: PainelFaixa): MediaItem =
+        MediaItem.Builder()
+            .setUri(f.url)
+            .setMediaId(f.id.toString())
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(f.titulo)
+                    .setArtist(f.artista)
+                    .setAlbumTitle(f.album)
+                    .apply { if (f.capa.isNotBlank()) setArtworkUri(android.net.Uri.parse(f.capa)) }
+                    .build()
+            )
+            .build()
 
     fun alternar() {
         val p = player ?: return
@@ -140,6 +157,32 @@ object PainelMusica {
     fun anterior() {
         val p = player ?: return
         if (p.currentPosition > 3000L || !p.hasPreviousMediaItem()) p.seekTo(0L) else p.seekToPreviousMediaItem()
+    }
+
+    fun trocarRepetir() {
+        val p = player ?: return
+        p.repeatMode = when (p.repeatMode) {
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            Player.REPEAT_MODE_ONE -> Player.REPEAT_MODE_OFF
+            else -> Player.REPEAT_MODE_ALL
+        }
+        repetir = p.repeatMode
+    }
+
+    /** Põe a música no fim da fila (ou começa a tocar, se nada estiver tocando). */
+    fun adicionarNaFila(context: Context, f: PainelFaixa) {
+        val p = player
+        if (p == null || fila.isEmpty() || p.mediaItemCount == 0) {
+            tocar(context, listOf(f), 0)
+            return
+        }
+        p.addMediaItem(item(f))
+        fila = fila + f
+    }
+
+    fun irPara(ms: Long) {
+        val p = player ?: return
+        p.seekTo(ms.coerceAtLeast(0L))
     }
 
     fun trocarAleatorio() {
@@ -209,4 +252,93 @@ class PainelMusicaServico : MediaSessionService() {
         sessao = null
         super.onDestroy()
     }
+}
+
+
+/**
+ * O que o cliente guarda no aparelho: músicas curtidas, álbuns salvos e tocadas recentemente.
+ * Os endereços são guardados sem o código de acesso ({T}), que é posto de volta na hora de usar.
+ */
+object PainelMusicaLocal {
+    private const val PREFS = "painel_musica_local"
+    private const val MAX_RECENTES = 20
+
+    var curtidas by mutableStateOf<List<PainelFaixa>>(emptyList())
+        private set
+    var salvos by mutableStateOf<List<PainelAlbum>>(emptyList())
+        private set
+    var recentes by mutableStateOf<List<PainelFaixa>>(emptyList())
+        private set
+    private var carregado = false
+
+    fun carregar(context: Context) {
+        if (carregado) return
+        carregado = true
+        val pr = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val t = painelToken(context).orEmpty()
+        curtidas = lerFaixas(pr.getString("curtidas", null), t)
+        recentes = lerFaixas(pr.getString("recentes", null), t)
+        salvos = runCatching {
+            val a = org.json.JSONArray(pr.getString("salvos", "[]"))
+            (0 until a.length()).map { i ->
+                val o = a.getJSONObject(i)
+                PainelAlbum(o.optInt("id"), o.optString("nome"), o.optString("artista"), comToken(o.optString("capa"), t), o.optInt("total"))
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun curtida(f: PainelFaixa): Boolean = curtidas.any { it.id == f.id }
+    fun salvo(a: PainelAlbum): Boolean = salvos.any { it.id == a.id }
+
+    fun trocarCurtida(context: Context, f: PainelFaixa) {
+        carregar(context)
+        curtidas = if (curtida(f)) curtidas.filterNot { it.id == f.id } else listOf(f) + curtidas
+        gravar(context)
+    }
+
+    fun trocarSalvo(context: Context, a: PainelAlbum) {
+        carregar(context)
+        salvos = if (salvo(a)) salvos.filterNot { it.id == a.id } else listOf(a) + salvos
+        gravar(context)
+    }
+
+    fun registrarTocada(context: Context, f: PainelFaixa) {
+        carregar(context)
+        recentes = (listOf(f) + recentes.filterNot { it.id == f.id }).take(MAX_RECENTES)
+        gravar(context)
+    }
+
+    private fun gravar(context: Context) {
+        val salvosJson = org.json.JSONArray()
+        salvos.forEach { a ->
+            salvosJson.put(org.json.JSONObject().put("id", a.id).put("nome", a.nome).put("artista", a.artista)
+                .put("capa", semToken(a.capa)).put("total", a.total))
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("curtidas", escreverFaixas(curtidas))
+            .putString("recentes", escreverFaixas(recentes))
+            .putString("salvos", salvosJson.toString())
+            .apply()
+    }
+
+    private fun semToken(url: String) = url.replace(Regex("([?&]t=)[^&]+"), "$1{T}")
+    private fun comToken(url: String, t: String) = url.replace("{T}", t)
+
+    private fun escreverFaixas(lista: List<PainelFaixa>): String {
+        val a = org.json.JSONArray()
+        lista.forEach { f ->
+            a.put(org.json.JSONObject().put("id", f.id).put("titulo", f.titulo).put("artista", f.artista)
+                .put("album", f.album).put("capa", semToken(f.capa)).put("url", semToken(f.url)).put("duracao", f.duracao))
+        }
+        return a.toString()
+    }
+
+    private fun lerFaixas(json: String?, t: String): List<PainelFaixa> = runCatching {
+        val a = org.json.JSONArray(json ?: "[]")
+        (0 until a.length()).map { i ->
+            val o = a.getJSONObject(i)
+            PainelFaixa(o.optInt("id"), o.optString("titulo"), o.optString("artista"), o.optString("album"),
+                comToken(o.optString("capa"), t), comToken(o.optString("url"), t), o.optInt("duracao"))
+        }
+    }.getOrDefault(emptyList())
 }
